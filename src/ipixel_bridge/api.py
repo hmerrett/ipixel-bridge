@@ -568,6 +568,8 @@ async def wled_state_post(request: web.Request) -> web.Response:
     if "on" in data:
         on = (not b.display.state.get("power", True)) if data["on"] == "t" else bool(data["on"])
         await b.display.set_power(on)
+        if on:
+            b.rotation.resume()
     if "bri" in data:
         await b.display.set_brightness(round(int(data["bri"]) * 100 / 255))
     segs = data.get("seg")

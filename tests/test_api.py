@@ -204,3 +204,18 @@ async def test_reconnect_restores_settings(bridge):
     sent = bridge.link.sent
     assert protocol.set_brightness(42) in sent
     assert protocol.command_id(sent[-1]) == protocol.CMD_PNG
+
+
+async def test_rotation_idles_while_the_panel_is_off(client, bridge):
+    bridge.rotation.set_items([{"type": "effect", "name": "testcard", "duration": 3}])
+    await client.post("/api/power", json={"on": False})
+    bridge.rotation.start()
+    bridge.rotation.start_task()
+    await asyncio.sleep(0.3)
+    assert bridge.display.current is None
+    await client.post("/api/power", json={"on": True})
+    for _ in range(50):
+        if bridge.display.current is not None:
+            break
+        await asyncio.sleep(0.05)
+    assert bridge.display.current.label == "Test card"

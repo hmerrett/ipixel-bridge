@@ -115,7 +115,7 @@ default). Add `"hold": 60` to choose, `0` to pause until resumed or `-1` to stop
 | `POST /api/countdown` | `style` (`card` or `phrase`) plus the countdown parameters |
 | `POST /api/clock` | The panel's own clock: `style` 0–8, `show_date`, `format_24` |
 | `POST /api/brightness` | `level` 0–100 |
-| `POST /api/power` | `on` true or false; leave it out to toggle |
+| `POST /api/power` | `on` true or false; leave it out to toggle. The rotation waits while the panel is off |
 | `POST /api/orientation` | `value` 0–3 |
 | `POST /api/pixels` | `pixels`: `[[x, y, "#rrggbb"], ...]`, optional `clear`. Uses the panel's `set_pixel`, so keep it to small changes |
 | `POST /api/frame` | Live mode: `width × height × 3` bytes of raw RGB, or any image. The newest frame wins |
@@ -218,7 +218,8 @@ Edit it in the web page, with `PUT /api/rotation` or under `[rotation]` in `conf
 Changes made through the API are kept in the state file and win over the config;
 `POST /api/rotation/reset` goes back to the config (or the built-in rotation).
 
-Quiet hours (`[night]`) switch the panel off or dim it overnight.
+Quiet hours (`[night]`) switch the panel off or dim it overnight. While the panel is switched off,
+by quiet hours or by hand, the rotation waits and sends nothing.
 
 ## WLED compatibility
 

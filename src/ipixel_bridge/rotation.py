@@ -332,10 +332,11 @@ class Rotation:
             try:
                 await self._apply_night()
                 night_off = self._night_on and self.night_cfg.get("mode", "off") == "off"
-                if night_off or not self._running() or not self.items:
-                    if self.mode != "running":
+                switched_off = not self.display.state.get("power", True)   # nothing to show it on
+                if night_off or switched_off or not self._running() or not self.items:
+                    if self.mode != "running" or switched_off:
                         self.current = None
-                    await self._wait(15 if night_off else 5)
+                    await self._wait(15 if night_off or switched_off else 5)
                     continue
                 if not self.display.link.connected:
                     await self._wait(2)

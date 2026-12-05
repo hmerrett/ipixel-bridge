@@ -379,6 +379,7 @@ async function refresh() {
   let modeText = modes[r.mode] || r.mode;
   if (r.mode === "paused" && r.hold_until) modeText += ` (back in ${ago(r.hold_until - Date.now() / 1000)})`;
   if (r.night && r.night.active) modeText += " · quiet hours";
+  else if (!d.power && r.mode !== "stopped") modeText += " · waiting while the panel is off";
   $("#rot-mode").textContent = modeText;
   const bar = $("#rot-bar");
   if (r.current && r.mode === "running") {
