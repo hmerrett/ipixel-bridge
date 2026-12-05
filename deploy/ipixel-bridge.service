@@ -1,0 +1,20 @@
+# systemd unit for ipixel-bridge. deploy/install.sh fills in @DIR@ and links the result.
+[Unit]
+Description=iPixel Color LED panel bridge (HTTP API over Bluetooth LE)
+Documentation=file://@DIR@/README.md
+After=bluetooth.service network-online.target
+Wants=bluetooth.service network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=@DIR@
+ExecStart=@DIR@/.venv/bin/ipixel-bridge serve --config @DIR@/config.toml
+Environment=PYTHONUNBUFFERED=1
+Restart=always
+RestartSec=5
+NoNewPrivileges=yes
+ProtectSystem=full
+PrivateTmp=yes
+
+[Install]
+WantedBy=multi-user.target

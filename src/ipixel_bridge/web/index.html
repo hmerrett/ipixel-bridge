@@ -1,0 +1,616 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>iPixel bridge</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M8 1 13 12H3z' fill='%231f9d55'/%3E%3Crect x='7' y='12' width='2' height='3' fill='%238b5a2b'/%3E%3Ccircle cx='8' cy='1.5' r='1.5' fill='%23ffc83d'/%3E%3C/svg%3E">
+<style>
+  :root {
+    --bg: #0e1116; --card: #171b22; --card2: #1f2530; --line: #2b3240; --text: #e8ebf0; --muted: #98a1b0;
+    --red: #e5383b; --green: #23a55a; --gold: #f4c542; --blue: #4c8dff;
+    --w: 96; --h: 16;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  header { display: flex; flex-wrap: wrap; gap: .6rem 1rem; align-items: center; padding: .8rem 1.2rem; border-bottom: 1px solid var(--line); background: #11151b; position: sticky; top: 0; z-index: 5; }
+  header h1 { font-size: 1.1rem; margin: 0; letter-spacing: .02em; }
+  header .grow { flex: 1; }
+  .pill { display: inline-flex; align-items: center; gap: .4rem; padding: .15rem .65rem; border-radius: 99px; background: var(--card2); color: var(--muted); font-size: .85rem; white-space: nowrap; }
+  .pill::before { content: ""; width: .55rem; height: .55rem; border-radius: 50%; background: var(--muted); }
+  .pill.ok::before { background: var(--green); box-shadow: 0 0 6px var(--green); }
+  .pill.warn::before { background: var(--gold); }
+  .pill.bad::before { background: var(--red); }
+  main { max-width: 1180px; margin: 0 auto; padding: 1rem; display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); }
+  section { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 1rem 1.1rem; min-width: 0; }
+  section.wide { grid-column: 1 / -1; }
+  h2 { font-size: 1rem; margin: 0 0 .8rem; display: flex; align-items: center; gap: .5rem; }
+  h2 small { font-weight: normal; color: var(--muted); }
+  label { display: block; color: var(--muted); font-size: .85rem; margin: .5rem 0 .2rem; }
+  label.inline { display: inline-flex; align-items: center; gap: .35rem; margin: .3rem .8rem .3rem 0; color: var(--text); font-size: .9rem; }
+  input, select, textarea, button { font: inherit; color: var(--text); }
+  input[type=text], input[type=number], input[type=password], select, textarea { width: 100%; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: .45rem .6rem; }
+  input[type=color] { width: 2.6rem; height: 2.1rem; padding: 0; border: 1px solid var(--line); border-radius: 8px; background: none; cursor: pointer; vertical-align: middle; }
+  input[type=range] { width: 100%; accent-color: var(--gold); }
+  textarea { min-height: 14rem; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: .82rem; }
+  button { background: var(--card2); border: 1px solid var(--line); border-radius: 8px; padding: .45rem .85rem; cursor: pointer; }
+  button:hover { border-color: var(--muted); }
+  button.primary { background: var(--green); border-color: var(--green); color: #fff; font-weight: 600; }
+  button.danger { background: transparent; border-color: var(--red); color: #ff8a8c; }
+  button.small { padding: .2rem .5rem; font-size: .8rem; }
+  button:disabled { opacity: .5; cursor: progress; }
+  .row { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
+  .row > .grow { flex: 1; min-width: 8rem; }
+  .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 0 .8rem; }
+  .muted { color: var(--muted); }
+  .note { color: var(--muted); font-size: .85rem; margin: .5rem 0 0; }
+  .panel { position: relative; width: 100%; aspect-ratio: var(--w) / var(--h); background: #000; border-radius: 8px; overflow: hidden; border: 1px solid #000; }
+  .panel img { position: absolute; inset: 0; width: 100%; height: 100%; image-rendering: pixelated; }
+  .panel::after { content: ""; position: absolute; inset: 0; pointer-events: none;
+    background: radial-gradient(circle, transparent 52%, rgba(0,0,0,.75) 62%); background-size: calc(100% / var(--w)) calc(100% / var(--h)); }
+  .panel.off img { opacity: .15; }
+  .now-line { margin: .7rem 0 .2rem; display: flex; flex-wrap: wrap; gap: .3rem 1rem; }
+  .now-line b { font-weight: 600; }
+  .bar { height: 3px; background: var(--card2); border-radius: 2px; margin: .4rem 0 .8rem; overflow: hidden; }
+  .bar i { display: block; height: 100%; width: 0; background: var(--gold); transition: width 1s linear; }
+  .chips { display: flex; flex-wrap: wrap; gap: .35rem; margin-bottom: .8rem; }
+  .chip { padding: .15rem .65rem; border-radius: 99px; font-size: .85rem; }
+  .chip.on { background: var(--gold); border-color: var(--gold); color: #222; }
+  .gallery { display: grid; gap: .8rem; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); }
+  .fx { background: var(--card2); border: 1px solid var(--line); border-radius: 10px; padding: .6rem; display: flex; flex-direction: column; gap: .4rem; cursor: pointer; }
+  .fx:hover { border-color: var(--gold); }
+  .fx .panel { border-radius: 5px; }
+  .fx b { font-size: .95rem; }
+  .fx p { margin: 0; color: var(--muted); font-size: .8rem; flex: 1; }
+  .rot { list-style: none; margin: 0; padding: 0; }
+  .rot li { display: grid; grid-template-columns: 1.6rem 1fr auto; gap: .5rem; align-items: center; padding: .35rem .4rem; border-radius: 8px; }
+  .rot li:nth-child(odd) { background: rgba(255,255,255,.02); }
+  .rot li.inactive .t { opacity: .45; }
+  .rot li.current { background: rgba(244,197,66,.12); outline: 1px solid rgba(244,197,66,.45); }
+  .rot .t small { display: block; color: var(--muted); font-size: .78rem; }
+  .rot .acts { display: flex; gap: .25rem; }
+  .media { list-style: none; margin: .6rem 0 0; padding: 0; }
+  .media li { display: flex; gap: .4rem; align-items: center; padding: .25rem 0; border-top: 1px solid var(--line); }
+  .media li span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  dl.stats { display: grid; grid-template-columns: auto 1fr; gap: .15rem .8rem; margin: .4rem 0 0; font-size: .85rem; }
+  dl.stats dt { color: var(--muted); }
+  dl.stats dd { margin: 0; overflow-wrap: anywhere; }
+  dialog { background: var(--card); color: var(--text); border: 1px solid var(--line); border-radius: 14px; padding: 1.1rem; width: min(720px, 94vw); }
+  dialog::backdrop { background: rgba(0,0,0,.6); }
+  dialog .params { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 0 .9rem; margin: .6rem 0 1rem; }
+  #toast { position: fixed; left: 50%; bottom: 1.2rem; transform: translateX(-50%); background: var(--card2); border: 1px solid var(--line); padding: .55rem 1rem; border-radius: 10px; opacity: 0; transition: opacity .25s; pointer-events: none; z-index: 20; max-width: 90vw; }
+  #toast.show { opacity: 1; }
+  #toast.bad { border-color: var(--red); color: #ffb3b4; }
+  .countdown-big { font-size: 1.05rem; }
+  .countdown-big b { color: var(--gold); font-size: 1.3rem; }
+  @media (max-width: 520px) { .cols { grid-template-columns: 1fr; } main { padding: .6rem; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>🎄 iPixel bridge</h1>
+  <span id="link" class="pill">Connecting…</span>
+  <span id="countdown-pill" class="pill" hidden></span>
+  <span class="grow"></span>
+  <span id="version" class="muted"></span>
+</header>
+
+<main>
+  <section class="wide" id="now">
+    <h2>On the panel now <small id="panel-size"></small></h2>
+    <div class="panel" id="preview-box"><img id="preview" alt="What the panel is showing"></div>
+    <div class="now-line">
+      <span>Showing: <b id="showing">nothing yet</b></span>
+      <span>Rotation: <b id="rot-mode">–</b></span>
+      <span id="rot-current" class="muted"></span>
+    </div>
+    <div class="bar"><i id="rot-bar"></i></div>
+    <div class="row">
+      <button id="power" class="primary">Switch off</button>
+      <span class="muted">Brightness</span>
+      <input id="brightness" type="range" min="0" max="100" class="grow" style="max-width:16rem">
+      <span id="brightness-value" class="muted" style="width:2.5rem">–</span>
+      <span class="grow"></span>
+      <button data-rot="start">▶ Start</button>
+      <button data-rot="next">⏭ Next</button>
+      <button data-rot="pause">⏸ Pause</button>
+      <button data-rot="stop">⏹ Stop</button>
+    </div>
+    <label for="hold">When I show something by hand, pause the rotation for</label>
+    <select id="hold" style="max-width:20rem">
+      <option value="">the configured time</option>
+      <option value="300">5 minutes</option>
+      <option value="900">15 minutes</option>
+      <option value="3600">an hour</option>
+      <option value="0">until I press Start</option>
+      <option value="-1">ever (stop the rotation)</option>
+    </select>
+  </section>
+
+  <section id="text">
+    <h2>Text</h2>
+    <label for="text-input">Message</label>
+    <input id="text-input" type="text" maxlength="500" placeholder="Merry Christmas everyone!">
+    <div class="cols">
+      <div><label for="text-anim">Animation</label>
+        <select id="text-anim">
+          <option value="scroll_left">Scroll left</option><option value="scroll_right">Scroll right</option>
+          <option value="static">Still</option><option value="blink">Blink</option>
+          <option value="fade">Fade</option><option value="snowflake">Snowflake</option>
+        </select></div>
+      <div><label for="text-speed">Speed</label><input id="text-speed" type="range" min="1" max="100" value="80"></div>
+    </div>
+    <div class="row" style="margin-top:.6rem">
+      <label class="inline">Colour <input id="text-colour" type="color" value="#ffd040"></label>
+      <label class="inline"><input id="text-rainbow" type="checkbox"> Rainbow</label>
+    </div>
+    <div class="row" style="margin-top:.6rem">
+      <button id="text-send" class="primary">Show</button>
+      <button id="text-notify">Show as a notification</button>
+      <label class="inline">for <input id="text-duration" type="number" min="2" max="600" value="15" style="width:4.5rem"> s</label>
+    </div>
+    <p class="note">Text is drawn and scrolled by the panel itself, so it is smooth and quick to send.</p>
+  </section>
+
+  <section id="countdown">
+    <h2>Christmas countdown</h2>
+    <p class="countdown-big" id="countdown-text">–</p>
+    <div class="cols">
+      <div><label for="cd-unit">Count in</label>
+        <select id="cd-unit"><option>sleeps</option><option>days</option><option>nights</option></select></div>
+      <div><label for="cd-target">Counting to</label>
+        <select id="cd-target"><option value="auto">Christmas, then New Year</option><option value="christmas">Christmas</option><option value="new_year">New Year</option></select></div>
+    </div>
+    <div class="row" style="margin-top:.8rem">
+      <button data-cd="tree" class="primary">🎄 Tree card</button>
+      <button data-cd="advent">📅 Advent card</button>
+      <button data-cd="phrase">💬 Scrolling phrase</button>
+    </div>
+    <p class="note">The countdown is in the rotation already; these buttons show it now.</p>
+  </section>
+
+  <section class="wide" id="effects">
+    <h2>Effects <small>click one to change its settings</small></h2>
+    <div class="chips" id="tags"></div>
+    <div class="gallery" id="gallery"></div>
+  </section>
+
+  <section id="image">
+    <h2>Image or GIF</h2>
+    <input id="img-file" type="file" accept="image/*">
+    <div class="cols">
+      <div><label for="img-fit">Fit</label>
+        <select id="img-fit"><option value="contain">Fit inside</option><option value="cover">Fill and crop</option><option value="stretch">Stretch</option></select></div>
+      <div><label for="img-bg">Background</label><input id="img-bg" type="color" value="#000000"></div>
+    </div>
+    <div class="row" style="margin-top:.6rem">
+      <label class="inline"><input id="img-save" type="checkbox" checked> Keep it in the media folder</label>
+      <span class="grow"></span>
+      <button id="img-send" class="primary">Upload and show</button>
+    </div>
+    <p class="note">Anything Pillow can read. It is scaled to the panel; animated GIFs keep their timing.</p>
+    <ul class="media" id="media"></ul>
+  </section>
+
+  <section id="clock">
+    <h2>Clock</h2>
+    <div class="cols">
+      <div><label for="clock-style">Style</label>
+        <select id="clock-style"></select></div>
+      <div style="padding-top:1.5rem">
+        <label class="inline"><input id="clock-date" type="checkbox" checked> Date</label>
+        <label class="inline"><input id="clock-24" type="checkbox" checked> 24-hour</label>
+      </div>
+    </div>
+    <div class="row" style="margin-top:.8rem"><button id="clock-send" class="primary">Show the clock</button></div>
+    <p class="note">The panel's own clock. The time is set from the bridge on every connect and every hour.</p>
+  </section>
+
+  <section class="wide" id="rotation">
+    <h2>Rotation <small id="rot-summary"></small></h2>
+    <ul class="rot" id="rot-list"></ul>
+    <div class="row" style="margin-top:.7rem">
+      <button id="rot-reset" class="danger">Back to the built-in rotation</button>
+      <span class="grow"></span>
+      <span class="muted" id="rot-night"></span>
+    </div>
+    <details style="margin-top:.8rem">
+      <summary class="muted">Edit as JSON</summary>
+      <p class="note">Each item has a <code>type</code> (effect, text, clock or file), a <code>duration</code> in seconds and optionally
+        <code>params</code>, <code>between</code> (dates as <code>["12-01", "12-26"]</code>), <code>hours</code>
+        (<code>["16:00", "22:00"]</code>), <code>full_loop</code>, <code>vary</code> and <code>enabled</code>.</p>
+      <textarea id="rot-json" spellcheck="false"></textarea>
+      <div class="row" style="margin-top:.5rem"><button id="rot-save" class="primary">Save rotation</button></div>
+    </details>
+  </section>
+
+  <section id="settings">
+    <h2>Panel and link</h2>
+    <dl class="stats" id="link-stats"></dl>
+    <div class="row" style="margin-top:.8rem">
+      <label class="inline">Orientation
+        <select id="orientation" style="width:auto"><option value="0">0</option><option value="1">1</option><option value="2">2</option><option value="3">3</option></select></label>
+      <button id="orientation-set">Set</button>
+      <span class="grow"></span>
+      <button id="reconnect">Reconnect now</button>
+    </div>
+    <p class="note" id="realtime-note"></p>
+  </section>
+
+  <section id="advanced">
+    <h2>Access and extras</h2>
+    <label for="token">API token (only if the bridge has one set)</label>
+    <div class="row"><input id="token" type="password" class="grow" autocomplete="off"><button id="token-save">Save</button></div>
+    <label for="raw">Send a raw command (hex, one complete message)</label>
+    <div class="row"><input id="raw" type="text" class="grow" placeholder="05 00 04 80 32"><button id="raw-send">Send</button></div>
+    <p class="note" id="raw-reply"></p>
+    <p class="note">The full API is listed at <a href="api" style="color:var(--gold)">/api</a>. WLED-style JSON is at <a href="json" style="color:var(--gold)">/json</a>.</p>
+  </section>
+</main>
+
+<dialog id="fx-dialog">
+  <h2 id="fx-title">Effect</h2>
+  <p class="muted" id="fx-desc" style="margin-top:-.4rem"></p>
+  <div class="panel" id="fx-preview-box"><img id="fx-preview" alt="Preview"></div>
+  <form id="fx-form" class="params" onsubmit="return false"></form>
+  <div class="row">
+    <button id="fx-show" class="primary">Show on the panel</button>
+    <button id="fx-refresh">Update preview</button>
+    <button id="fx-add">Add to rotation</button>
+    <span class="grow"></span>
+    <button id="fx-defaults">Defaults</button>
+    <button id="fx-close">Close</button>
+  </div>
+</dialog>
+
+<div id="toast"></div>
+
+<script>
+"use strict";
+const $ = (sel, el = document) => el.querySelector(sel);
+const $$ = (sel, el = document) => [...el.querySelectorAll(sel)];
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
+let status = null, effects = [], rotation = null, activeTag = "all", currentFx = null, lastPreviewKey = null;
+
+function toast(message, bad = false) {
+  const t = $("#toast"), dialog = $("#fx-dialog");
+  const host = dialog.open ? dialog : document.body;   // an open modal sits above everything else
+  if (t.parentElement !== host) host.appendChild(t);
+  t.textContent = message;
+  t.className = "show" + (bad ? " bad" : "");
+  clearTimeout(toast.timer);
+  toast.timer = setTimeout(() => (t.className = ""), bad ? 5000 : 2200);
+}
+
+async function api(method, path, body) {
+  const opts = { method, headers: {} };
+  const token = localStorage.getItem("ipixel-token");
+  if (token) opts.headers.Authorization = "Bearer " + token;
+  if (body instanceof FormData) opts.body = body;
+  else if (body !== undefined) { opts.headers["Content-Type"] = "application/json"; opts.body = JSON.stringify(body); }
+  const res = await fetch(path, opts);
+  let data = {};
+  try { data = await res.json(); } catch (e) { data = { ok: res.ok }; }
+  if (res.status === 401) {
+    const t = prompt("This bridge wants a token before it accepts changes. Token:");
+    if (t) { localStorage.setItem("ipixel-token", t); return api(method, path, body); }
+  }
+  if (!res.ok || data.ok === false) throw new Error(data.error || res.statusText || "Request failed");
+  return data.result;
+}
+
+function withHold(body = {}) {
+  const hold = localStorage.getItem("ipixel-hold") || "";
+  if (hold !== "" && body.hold === undefined) body.hold = Number(hold);
+  return body;
+}
+
+async function act(button, fn, message) {
+  if (button) button.disabled = true;
+  try {
+    const result = await fn();
+    if (message) toast(message);
+    setTimeout(refresh, 300);
+    return result;
+  } catch (e) {
+    toast(e.message, true);
+  } finally {
+    if (button) button.disabled = false;
+  }
+}
+
+// ------------------------------------------------------------------ status
+
+function ago(seconds) {
+  if (seconds == null) return "";
+  if (seconds < 90) return `${Math.round(seconds)} s`;
+  if (seconds < 5400) return `${Math.round(seconds / 60)} min`;
+  if (seconds < 172800) return `${Math.round(seconds / 3600)} h`;
+  return `${Math.round(seconds / 86400)} days`;
+}
+
+function countdownWords(c) {
+  if (!c) return "";
+  const n = c.days, s = n === 1 ? "" : "s";
+  switch (c.occasion) {
+    case "christmas": return `<b>${n}</b> sleep${s} until Christmas`;
+    case "christmas_day": return "<b>Merry Christmas!</b>";
+    case "new_year": return `<b>${n}</b> sleep${s} until New Year`;
+    case "happy_new_year": return "<b>Happy New Year!</b>";
+  }
+  return "";
+}
+
+async function refresh() {
+  let s;
+  try { s = await api("GET", "api/status"); } catch (e) { $("#link").className = "pill bad"; $("#link").textContent = "Bridge unreachable"; return; }
+  status = s;
+  const link = s.link, d = s.display, r = s.rotation;
+  const pill = $("#link");
+  pill.className = "pill " + (link.connected ? "ok" : link.state === "waiting" ? "bad" : "warn");
+  pill.textContent = link.connected ? `Connected to ${link.address}` : `${link.state[0].toUpperCase()}${link.state.slice(1)}…`;
+  pill.title = link.stats.last_error || "";
+  $("#version").textContent = "v" + s.version;
+  const cdp = $("#countdown-pill");
+  cdp.hidden = !s.countdown;
+  cdp.className = "pill warn";
+  cdp.innerHTML = countdownWords(s.countdown);
+  $("#countdown-text").innerHTML = countdownWords(s.countdown);
+  document.documentElement.style.setProperty("--w", d.width);
+  document.documentElement.style.setProperty("--h", d.height);
+  $("#panel-size").textContent = `${d.width} × ${d.height}`;
+
+  const key = `${d.shown_at}|${d.showing && d.showing.label}|${d.live}`;
+  if (key !== lastPreviewKey || d.live) {
+    lastPreviewKey = key;
+    $("#preview").src = "api/preview?t=" + Date.now();
+  }
+  $("#preview-box").classList.toggle("off", !d.power);
+  $("#showing").textContent = d.live ? `live frames (${d.live_stats ? d.live_stats.fps : 0} fps)` :
+    d.showing ? d.showing.label : "nothing yet";
+  const power = $("#power");
+  power.textContent = d.power ? "Switch off" : "Switch on";
+  power.className = d.power ? "danger" : "primary";
+  if (document.activeElement !== $("#brightness")) $("#brightness").value = d.brightness ?? 60;
+  $("#brightness-value").textContent = (d.brightness ?? "–") + "%";
+  if (d.orientation != null && d.orientation >= 0 && document.activeElement !== $("#orientation")) $("#orientation").value = d.orientation;
+
+  const modes = { running: "running", paused: "paused", stopped: "stopped" };
+  let modeText = modes[r.mode] || r.mode;
+  if (r.mode === "paused" && r.hold_until) modeText += ` (back in ${ago(r.hold_until - Date.now() / 1000)})`;
+  if (r.night && r.night.active) modeText += " · quiet hours";
+  $("#rot-mode").textContent = modeText;
+  const bar = $("#rot-bar");
+  if (r.current && r.mode === "running") {
+    const total = r.current.until - r.current.started, left = r.current.until - Date.now() / 1000;
+    $("#rot-current").textContent = `${r.current.title} · ${Math.max(0, Math.round(left))} s left`;
+    bar.style.width = `${Math.min(100, Math.max(0, 100 * (1 - left / total)))}%`;
+  } else { $("#rot-current").textContent = ""; bar.style.width = "0"; }
+
+  const st = link.stats, dev = link.device;
+  const rows = [
+    ["State", link.state + (link.connected && st.connected_for != null ? ` for ${ago(st.connected_for)}` : "")],
+    ["Address", link.address],
+    ["Panel", dev ? `${dev.width} × ${dev.height}, type ${dev.led_type}` : "–"],
+    ["Write size", link.write_size ? `${link.write_size} bytes` : "–"],
+    ["Messages", `${st.messages} (${(st.bytes_sent / 1024).toFixed(0)} KiB)`],
+    ["Connects", `${st.connects} (${st.failed_connects} failed, ${st.disconnects} drops)`],
+    ["Busy retries", st.rejected], ["Timeouts", st.timeouts],
+    ["Last error", st.last_error ? `${st.last_error} (${ago(Date.now() / 1000 - st.last_error_at)} ago)` : "none"],
+    ["Bridge up for", ago(s.uptime)],
+  ];
+  $("#link-stats").innerHTML = rows.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("");
+  const rt = s.realtime;
+  $("#realtime-note").textContent = rt && rt.enabled
+    ? `Realtime UDP: DDP on ${rt.ddp_port}, WLED UDP on ${rt.wled_udp_port}${rt.active ? ` · receiving from ${rt.source}` : ""} (${rt.packets} packets).`
+    : "Realtime UDP input is switched off in the config.";
+  if (rotation) renderRotation();
+}
+
+// ------------------------------------------------------------------ controls
+
+$("#power").onclick = e => act(e.target, () => api("POST", "api/power", { on: !(status && status.display.power) }));
+$("#brightness").oninput = e => ($("#brightness-value").textContent = e.target.value + "%");
+$("#brightness").onchange = e => act(null, () => api("POST", "api/brightness", { level: Number(e.target.value) }));
+$$("[data-rot]").forEach(b => (b.onclick = () => act(b, async () => { rotation = await api("POST", "api/rotation/" + b.dataset.rot); })));
+$("#hold").value = localStorage.getItem("ipixel-hold") || "";
+$("#hold").onchange = e => localStorage.setItem("ipixel-hold", e.target.value);
+
+function textBody() {
+  return { text: $("#text-input").value, colour: $("#text-colour").value, animation: $("#text-anim").value,
+           speed: Number($("#text-speed").value), rainbow: $("#text-rainbow").checked ? 1 : 0 };
+}
+$("#text-send").onclick = e => act(e.target, () => api("POST", "api/text", withHold(textBody())), "Sent");
+$("#text-notify").onclick = e => act(e.target, () => api("POST", "api/notify", { ...textBody(), duration: Number($("#text-duration").value) }), "Showing the notification");
+$("#text-input").onkeydown = e => { if (e.key === "Enter") $("#text-send").click(); };
+
+$$("[data-cd]").forEach(b => (b.onclick = () => {
+  const unit = $("#cd-unit").value, target = $("#cd-target").value;
+  const body = b.dataset.cd === "phrase" ? { style: "phrase", target }
+    : { style: "card", unit, target, icon: b.dataset.cd === "advent" ? "advent" : "tree" };
+  act(b, () => api("POST", "api/countdown", withHold(body)), "Countdown on the panel");
+}));
+
+for (let i = 0; i <= 8; i++) $("#clock-style").insertAdjacentHTML("beforeend", `<option value="${i}" ${i === 1 ? "selected" : ""}>Style ${i}</option>`);
+$("#clock-send").onclick = e => act(e.target, () => api("POST", "api/clock", withHold({
+  style: Number($("#clock-style").value), show_date: $("#clock-date").checked, format_24: $("#clock-24").checked })), "Clock on");
+
+$("#orientation-set").onclick = e => act(e.target, () => api("POST", "api/orientation", { value: Number($("#orientation").value) }), "Orientation set");
+$("#reconnect").onclick = e => act(e.target, () => api("POST", "api/reconnect"), "Reconnecting");
+$("#token").value = localStorage.getItem("ipixel-token") || "";
+$("#token-save").onclick = () => { localStorage.setItem("ipixel-token", $("#token").value.trim()); toast("Token saved in this browser"); };
+$("#raw-send").onclick = e => act(e.target, async () => {
+  const r = await api("POST", "api/raw", { hex: $("#raw").value });
+  $("#raw-reply").textContent = "Reply: " + (r.reply || "none");
+});
+
+// ------------------------------------------------------------------ images
+
+$("#img-send").onclick = e => {
+  const file = $("#img-file").files[0];
+  if (!file) return toast("Choose a file first", true);
+  const form = new FormData();
+  form.append("fit", $("#img-fit").value);
+  form.append("background", $("#img-bg").value);
+  form.append("save", $("#img-save").checked ? "1" : "0");
+  const hold = localStorage.getItem("ipixel-hold");
+  if (hold) form.append("hold", hold);
+  form.append("file", file, file.name);
+  act(e.target, async () => { await api("POST", "api/image", form); loadMedia(); }, "Uploaded");
+};
+
+async function loadMedia() {
+  let files = [];
+  try { files = await api("GET", "api/media"); } catch (e) { return; }
+  $("#media").innerHTML = files.length ? files.map(f => `<li><span title="${esc(f)}">${esc(f)}</span>
+    <button class="small" data-show="${esc(f)}">Show</button><button class="small" data-rot-file="${esc(f)}">+ Rotation</button>
+    <button class="small danger" data-del="${esc(f)}">✕</button></li>`).join("") : "";
+  $$("[data-show]").forEach(b => (b.onclick = () => act(b, () => api("POST", `api/media/${encodeURIComponent(b.dataset.show)}/show`, withHold({ fit: $("#img-fit").value })))));
+  $$("[data-del]").forEach(b => (b.onclick = () => confirm(`Delete ${b.dataset.del}?`) &&
+    act(b, async () => { await api("DELETE", `api/media/${encodeURIComponent(b.dataset.del)}`); loadMedia(); }, "Deleted")));
+  $$("[data-rot-file]").forEach(b => (b.onclick = () => addToRotation({ type: "file", path: b.dataset.rotFile, duration: 20, fit: $("#img-fit").value })));
+}
+
+// ------------------------------------------------------------------ effects
+
+async function loadEffects() {
+  effects = await api("GET", "api/effects");
+  const tags = ["all", ...new Set(effects.flatMap(f => f.tags))];
+  $("#tags").innerHTML = tags.map(t => `<button class="chip ${t === activeTag ? "on" : ""}" data-tag="${esc(t)}">${esc(t)}</button>`).join("");
+  $$("[data-tag]").forEach(b => (b.onclick = () => { activeTag = b.dataset.tag; loadEffects(); }));
+  $("#gallery").innerHTML = effects.filter(f => activeTag === "all" || f.tags.includes(activeTag)).map(f => `
+    <div class="fx" data-fx="${esc(f.name)}">
+      <div class="panel"><img loading="lazy" src="api/effects/${encodeURIComponent(f.name)}/preview.gif?scale=2" alt=""></div>
+      <b>${esc(f.title)}</b><p>${esc(f.description)}</p>
+    </div>`).join("");
+  $$("[data-fx]").forEach(el => (el.onclick = () => openEffect(el.dataset.fx)));
+}
+
+function paramInput(p) {
+  const id = "p-" + p.name, help = esc(p.help || p.name);
+  const v = p.default;
+  switch (p.type) {
+    case "bool": return `<label class="inline" style="margin-top:1.4rem"><input type="checkbox" id="${id}" ${v ? "checked" : ""}> ${help}</label>`;
+    case "colour": return `<div><label for="${id}">${help}</label><input type="color" id="${id}" value="${esc(v)}"></div>`;
+    case "choice": return `<div><label for="${id}">${help}</label><select id="${id}">${p.choices.map(c => `<option ${c === v ? "selected" : ""}>${esc(c)}</option>`).join("")}</select></div>`;
+    case "int": case "float": {
+      const step = p.type === "int" ? 1 : (p.max != null && p.max - (p.min || 0) <= 5 ? 0.05 : 0.1);
+      const range = p.min != null && p.max != null;
+      return `<div><label for="${id}">${help} <span class="muted" id="${id}-v">${v}</span></label>
+        <input type="${range ? "range" : "number"}" id="${id}" value="${v}" step="${step}" ${p.min != null ? `min="${p.min}"` : ""} ${p.max != null ? `max="${p.max}"` : ""}
+        oninput="document.getElementById('${id}-v').textContent=this.value"></div>`;
+    }
+    case "colours": return `<div><label for="${id}">${help}</label><input type="text" id="${id}" value="${esc(v)}" placeholder="#ff0000,#00ff00 (blank = palette)"></div>`;
+    default: return `<div><label for="${id}">${help}</label><input type="text" id="${id}" value="${esc(v)}"></div>`;
+  }
+}
+
+function readParams(onlyChanged = true) {
+  const out = {};
+  for (const p of currentFx.params) {
+    const el = $("#p-" + p.name);
+    let v = p.type === "bool" ? el.checked : el.value;
+    if (p.type === "int") v = parseInt(v, 10);
+    if (p.type === "float") v = parseFloat(v);
+    if (!onlyChanged || String(v) !== String(p.default)) out[p.name] = v;
+  }
+  return out;
+}
+
+function previewUrl() {
+  const q = new URLSearchParams({ scale: 4, ...readParams() });
+  return `api/effects/${encodeURIComponent(currentFx.name)}/preview.gif?${q}`;
+}
+
+function openEffect(name) {
+  currentFx = effects.find(f => f.name === name);
+  $("#fx-title").textContent = currentFx.title;
+  $("#fx-desc").textContent = currentFx.description;
+  $("#fx-form").innerHTML = currentFx.params.map(paramInput).join("") || `<p class="muted">No settings.</p>`;
+  $("#fx-preview").src = previewUrl();
+  $("#fx-dialog").showModal();
+}
+$("#fx-refresh").onclick = () => ($("#fx-preview").src = previewUrl());
+$("#fx-form").onchange = () => ($("#fx-preview").src = previewUrl());
+$("#fx-defaults").onclick = () => openEffect(currentFx.name);
+$("#fx-close").onclick = () => $("#fx-dialog").close();
+$("#fx-show").onclick = e => act(e.target, () => api("POST", `api/effects/${encodeURIComponent(currentFx.name)}`, withHold({ params: readParams() })), `${currentFx.title} on the panel`);
+$("#fx-add").onclick = () => {
+  const params = readParams();
+  addToRotation({ type: "effect", name: currentFx.name, duration: 20, ...(Object.keys(params).length ? { params } : {}) });
+};
+
+// ------------------------------------------------------------------ rotation
+
+const cleanItem = ({ active_now, ...rest }) => rest;
+
+function describeItem(i) {
+  const bits = [`${i.duration} s`];
+  if (i.type !== "effect") bits.push(i.type);
+  if (i.full_loop) bits.push("whole loops");
+  if (i.between) bits.push(`${i.between[0]} to ${i.between[1]}`);
+  if (i.hours) bits.push(`${i.hours[0]}–${i.hours[1]}`);
+  if (i.params && Object.keys(i.params).length) bits.push(Object.entries(i.params).map(([k, v]) => `${k}=${v}`).join(", "));
+  return bits.join(" · ");
+}
+
+function itemTitle(i) {
+  if (i.title) return i.title;
+  if (i.type === "effect") { const f = effects.find(f => f.name === i.name); return f ? f.title : i.name; }
+  if (i.type === "text") return `“${i.text}”`;
+  if (i.type === "file") return i.path;
+  return i.type === "clock" ? "Clock" : i.type;
+}
+
+function renderRotation() {
+  const r = rotation, cur = status && status.rotation.current;
+  $("#rot-summary").textContent = `${r.items.length} items, ${r.items.filter(i => i.active_now).length} active today`;
+  $("#rot-list").innerHTML = r.items.map((i, n) => `
+    <li class="${i.active_now ? "" : "inactive"} ${cur && cur.index === n && status.rotation.mode === "running" ? "current" : ""}">
+      <input type="checkbox" data-en="${n}" ${i.enabled !== false ? "checked" : ""} title="Include this item">
+      <span class="t">${esc(itemTitle(i))}<small>${esc(describeItem(i))}${i.active_now ? "" : " · not today"}</small></span>
+      <span class="acts"><button class="small" data-up="${n}" title="Move up">↑</button><button class="small" data-down="${n}" title="Move down">↓</button>
+        <button class="small danger" data-rm="${n}" title="Remove">✕</button></span>
+    </li>`).join("");
+  if (document.activeElement !== $("#rot-json")) $("#rot-json").value = JSON.stringify(r.items.map(cleanItem), null, 2);
+  const night = r.night || {};
+  $("#rot-night").textContent = night.enabled ? `Quiet hours ${night.start}–${night.end} (${night.mode})` : "";
+  $$("[data-en]").forEach(el => (el.onchange = () => editRotation(items => { items[+el.dataset.en].enabled = el.checked; })));
+  $$("[data-up]").forEach(el => (el.onclick = () => editRotation(items => { const n = +el.dataset.up; if (n > 0) [items[n - 1], items[n]] = [items[n], items[n - 1]]; })));
+  $$("[data-down]").forEach(el => (el.onclick = () => editRotation(items => { const n = +el.dataset.down; if (n < items.length - 1) [items[n + 1], items[n]] = [items[n], items[n + 1]]; })));
+  $$("[data-rm]").forEach(el => (el.onclick = () => editRotation(items => { items.splice(+el.dataset.rm, 1); })));
+}
+
+async function loadRotation() {
+  try { rotation = await api("GET", "api/rotation"); renderRotation(); } catch (e) { toast(e.message, true); }
+}
+
+async function editRotation(change) {
+  const items = rotation.items.map(cleanItem);
+  change(items);
+  await act(null, async () => { rotation = await api("PUT", "api/rotation", { items }); renderRotation(); }, "Rotation saved");
+}
+
+function addToRotation(item) { editRotation(items => { items.push(item); }); }
+
+$("#rot-save").onclick = e => {
+  let items;
+  try { items = JSON.parse($("#rot-json").value); } catch (err) { return toast("That isn't valid JSON: " + err.message, true); }
+  act(e.target, async () => { rotation = await api("PUT", "api/rotation", { items }); renderRotation(); }, "Rotation saved");
+};
+$("#rot-reset").onclick = e => confirm("Replace the rotation with the built-in one?") &&
+  act(e.target, async () => { rotation = await api("POST", "api/rotation/reset"); renderRotation(); }, "Back to the built-in rotation");
+
+// ------------------------------------------------------------------ start
+
+(async () => {
+  await refresh();
+  try { await loadEffects(); } catch (e) { toast(e.message, true); }
+  loadRotation();
+  loadMedia();
+  setInterval(refresh, 3000);
+  setInterval(loadRotation, 30000);
+})();
+</script>
+</body>
+</html>

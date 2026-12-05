@@ -1,0 +1,15 @@
+.venv/
+__pycache__/
+*.pyc
+*.egg-info/
+/build/
+/dist/
+/.pytest_cache/
+/config.toml
+/state.json
+/cache/
+.DS_Store
+/media/
+/ipixel-bridge.service
+/previews/
+/data/

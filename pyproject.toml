@@ -1,0 +1,45 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "ipixel-bridge"
+version = "0.1.0"
+description = "Keep an iPixel Color Bluetooth LED panel connected and drive it over HTTP: text, images, GIFs, effects and a playlist."
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "Henry Merrett" }]
+requires-python = ">=3.10"
+keywords = ["ipixel", "led", "matrix", "bluetooth", "ble", "wled", "christmas"]
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "Operating System :: POSIX :: Linux",
+    "Framework :: AsyncIO",
+    "Topic :: Home Automation",
+]
+dependencies = [
+    "pypixelcolor>=0.5,<0.6",
+    "bleak>=0.22",
+    "aiohttp>=3.9",
+    "pillow>=10.1",
+    "tzdata; platform_system == 'Windows'",
+    "tomli; python_version < '3.11'",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "pytest-asyncio>=0.23"]
+
+[project.scripts]
+ipixel-bridge = "ipixel_bridge.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+ipixel_bridge = ["web/*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"

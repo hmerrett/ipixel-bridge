@@ -1,0 +1,64 @@
+# ipixel-bridge configuration. Every setting is optional except panel.address.
+# Relative paths are relative to this file.
+
+[panel]
+# Bluetooth address of the panel ("ipixel-bridge scan" lists the panels nearby).
+address = "AA:BB:CC:DD:EE:FF"
+# Bluetooth adapter to use, e.g. "hci1". Blank means the default one.
+adapter = ""
+# Panel size. 0 means use the size the panel reports when it connects.
+width = 0
+height = 0
+# 0-3 to set the panel's rotation on every connect; -1 leaves it alone.
+orientation = -1
+# Brightness (0-100) to start with, until another level is chosen.
+brightness = 60
+# Seconds to wait for the panel to acknowledge a command.
+ack_timeout = 5.0
+
+[http]
+host = "0.0.0.0"
+port = 9616
+# If set, anything that changes the panel needs "Authorization: Bearer <token>" (or ?token=).
+# Reading the status and previews stays open.
+token = ""
+
+[general]
+timezone = "Europe/London"
+state_file = "state.json"
+media_dir = "media"
+# Seconds the rotation pauses after something is shown by hand (0 = until resumed, -1 = stop it).
+manual_hold = 300
+# GIFs bigger than this lose every other frame until they fit.
+max_gif_kb = 200
+
+[rotation]
+enabled = true
+# Leave items out to use the built-in festive rotation (the countdown, snow, trees, the clock...).
+# Changes made in the web page are saved in the state file and take precedence over this list.
+# items = [
+#   { type = "countdown", duration = 15 },
+#   { type = "effect", name = "snowfall", duration = 20, between = ["12-01", "12-26"] },
+#   { type = "effect", name = "fairy_lights", duration = 20, params = { mode = "chase" } },
+#   { type = "text", text = "Mince pies in the kitchen", colour = "#ffd040", duration = 12 },
+#   { type = "clock", style = 1, duration = 15, hours = ["07:00", "23:00"] },
+#   { type = "file", path = "family.gif", duration = 20 },
+# ]
+
+[night]
+# Quiet hours: switch the panel off (mode = "off") or dim it (mode = "dim").
+enabled = false
+start = "23:30"
+end = "07:00"
+mode = "off"
+brightness = 5
+
+[realtime]
+# Accept pixels from WLED-compatible senders (xLights, LedFx, Hyperion...) over UDP.
+enabled = false
+ddp_port = 4048
+wled_udp_port = 21324
+# Seconds without packets before the normal rotation comes back.
+timeout = 5.0
+# Set if your sender treats the panel as one long zigzag strip.
+serpentine = false

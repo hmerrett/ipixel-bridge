@@ -1,0 +1,13 @@
+# Copy config.example.toml to ./data/config.toml and set panel.address first.
+services:
+  ipixel-bridge:
+    build: .
+    container_name: ipixel-bridge
+    restart: unless-stopped
+    network_mode: host          # the HTTP port plus the realtime UDP ports
+    volumes:
+      - ./data:/data            # config.toml, state.json and media/
+      - /run/dbus:/run/dbus:ro  # BlueZ
+    # Uncomment if AppArmor stops the container talking to BlueZ:
+    # security_opt:
+    #   - apparmor:unconfined
