@@ -20,7 +20,9 @@ puts a simple HTTP API and a web page in front of it.
   pictures, with date windows (12-01 to 12-26, say), time windows and quiet hours.
 
 It was written for and tested on a 96 × 16 panel (type 1, advertising as `LED_BLE_xxxxxxxx`).
-Everything is sized from what the panel reports, so other sizes should work too.
+Everything is sized from what the panel reports, so other sizes should work too. If you try
+another size or type, please [open an issue](https://github.com/hmerrett/ipixel-bridge/issues)
+with what `ipixel-bridge scan` and `GET /api/status` report, whether it worked or not.
 
 ## What the hardware can do
 
@@ -48,9 +50,11 @@ Nothing is installed system-wide: the Python packages go into a virtual environm
 project folder.
 
 1. Close the phone app completely (the panel only accepts one connection).
-2. Copy this repository onto the machine and run the installer as root:
+2. Clone this repository onto the machine and run the installer as root:
 
    ```bash
+   git clone https://github.com/hmerrett/ipixel-bridge.git
+   cd ipixel-bridge
    sudo ./deploy/install.sh
    ```
 
@@ -64,7 +68,8 @@ project folder.
 
 4. `sudo systemctl restart ipixel-bridge`, then open `http://<machine>:9616/`.
 
-Logs go to the journal: `journalctl -u ipixel-bridge -f`.
+Logs go to the journal: `journalctl -u ipixel-bridge -f`. To update, `git pull` and run the
+installer again; it keeps your `config.toml`.
 
 To run it by hand instead: `.venv/bin/ipixel-bridge serve --config config.toml`, or
 `--address AA:BB:CC:DD:EE:FF` with no config at all.
