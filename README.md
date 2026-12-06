@@ -45,9 +45,10 @@ from LedFx) at five frames a second.
 
 ## Installing
 
-You need Linux with BlueZ and systemd, and Python 3.10 or later with the `venv` module.
-Nothing is installed system-wide: the Python packages go into a virtual environment inside the
-project folder.
+You need Linux with BlueZ and systemd, Python 3.10 or later with the `venv` module, and git.
+Raspberry Pi OS Lite has everything but git, which `sudo apt install git` adds. The installer
+puts nothing system-wide: the Python packages go into a virtual environment inside the project
+folder.
 
 1. Close the phone app completely (the panel only accepts one connection).
 2. Clone this repository onto the machine and run the installer as root:
