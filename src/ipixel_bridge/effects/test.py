@@ -13,8 +13,9 @@ WHITE = (255, 255, 255)
 
 @effect("testcard", "Test card",
         "For checking the panel is the right way round and the colours are in the right order: "
-        "red down the left edge, green down the right, blue along the top, a yellow pixel in the "
-        "top-left corner and a rainbow along the bottom.",
+        "red down the left edge and green down the right (each two pixels wide, so both columns "
+        "showing means nothing is cut off), blue along the top, a yellow pixel in the top-left "
+        "corner and a rainbow along the bottom.",
         tags=["test"])
 def testcard(ctx):
     w, h = ctx.width, ctx.height

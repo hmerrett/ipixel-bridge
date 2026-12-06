@@ -109,6 +109,74 @@ async def test_pixels_use_fun_mode_and_leave_it_afterwards(client, bridge):
     assert protocol.set_fun_mode(False) in bridge.link.sent
 
 
+def pixel_writes(bridge):
+    return [m for m in bridge.link.sent if protocol.command_id(m) == protocol.CMD_PIXEL]
+
+
+async def test_pixels_only_send_what_changed(bridge):
+    d = bridge.display
+    assert await d.set_pixels([(0, 0, (255, 0, 0)), (1, 0, (0, 255, 0))]) == "set_pixel"
+    bridge.link.sent.clear()
+    assert await d.set_pixels([(1, 0, (0, 255, 0)), (2, 0, (0, 0, 255))]) == "set_pixel"
+    assert bridge.link.sent == [protocol.set_pixel(2, 0, (0, 0, 255))]   # no fun mode again
+    img = Image.open(io.BytesIO(d.preview()[0])).convert("RGB")
+    assert [img.getpixel((x, 0)) for x in range(4)] == [(255, 0, 0), (0, 255, 0), (0, 0, 255), (0, 0, 0)]
+
+
+async def test_pixels_clear_restarts_fun_mode_when_that_is_quicker(bridge):
+    d = bridge.display
+    await d.set_pixels([(x, 3, (255, 255, 255)) for x in range(6)])
+    bridge.link.sent.clear()
+    await d.set_pixels([(50, 8, (255, 0, 0))], clear=True)
+    # one write to blank the screen beats six writes turning pixels off
+    assert bridge.link.sent == [protocol.set_fun_mode(False), protocol.set_fun_mode(True),
+                                protocol.set_pixel(50, 8, (255, 0, 0))]
+    bridge.link.sent.clear()
+    await d.set_pixels([(51, 8, (255, 0, 0))], clear=True)
+    assert bridge.link.sent == [protocol.set_pixel(50, 8, (0, 0, 0)), protocol.set_pixel(51, 8, (255, 0, 0))]
+
+
+async def test_many_pixels_go_as_one_picture(client, bridge):
+    row = [[x, 5, "#ff8000"] for x in range(40)]
+    body = await (await client.post("/api/pixels", json={"pixels": row})).json()
+    assert body["result"]["sent_as"] == "picture"
+    assert not pixel_writes(bridge) and protocol.CMD_PNG.hex() in cmds(bridge)
+    assert not bridge.display.fun_mode
+    bridge.link.sent.clear()
+    # one more pixel: going back to fun mode would mean redrawing all 41, so a picture again
+    await client.post("/api/pixels", json={"pixels": [[40, 5, "#ff8000"]]})
+    assert not pixel_writes(bridge) and protocol.CMD_PNG.hex() in cmds(bridge)
+    img = Image.open(io.BytesIO(bridge.display.preview()[0])).convert("RGB")
+    assert img.getpixel((40, 5)) == (255, 128, 0) and img.getpixel((41, 5)) == (0, 0, 0)
+
+
+async def test_a_new_drawing_starts_on_black(bridge):
+    d = bridge.display
+    await d.set_pixels([(0, 0, (255, 0, 0))])
+    await d.show(__import__("ipixel_bridge.content", fromlist=["x"]).effect("testcard", {}, 96, 16))
+    bridge.link.sent.clear()
+    await d.set_pixels([(5, 5, (0, 255, 0))])
+    assert bridge.link.sent == [protocol.set_fun_mode(True), protocol.set_pixel(5, 5, (0, 255, 0))]
+    img = Image.open(io.BytesIO(d.preview()[0])).convert("RGB")
+    assert img.getpixel((0, 0)) == (0, 0, 0)
+
+
+async def test_reconnect_puts_a_drawing_back_as_a_picture(bridge):
+    d = bridge.display
+    await d.set_pixels([(7, 7, (255, 255, 0))])
+    assert d.fun_mode
+    bridge.link.drop()
+    bridge.link.sent.clear()
+    await bridge.link.connect()
+    sent = bridge.link.sent
+    assert sent[0] == protocol.set_fun_mode(False) and protocol.command_id(sent[-1]) == protocol.CMD_PNG
+    assert not d.fun_mode
+    bridge.link.sent.clear()
+    await d.set_pixels([(8, 7, (255, 255, 0))])   # back into fun mode, redrawing both
+    assert bridge.link.sent == [protocol.set_fun_mode(True), protocol.set_pixel(7, 7, (255, 255, 0)),
+                                protocol.set_pixel(8, 7, (255, 255, 0))]
+
+
 async def test_rotation_api(client, bridge):
     r = await client.put("/api/rotation", json={"items": [{"type": "clock", "duration": 5},
                                                           {"type": "countdown", "duration": 10}]})

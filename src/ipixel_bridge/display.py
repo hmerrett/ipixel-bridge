@@ -22,6 +22,10 @@ from .state import State
 
 log = logging.getLogger(__name__)
 
+# set_pixel commands go about 30 ms apart (see PanelLink.send_unacked), while a whole picture
+# takes about 0.2 s whatever is on it, so beyond this many writes the picture is quicker.
+PIXEL_WRITES_MAX = 8
+
 
 class Display:
     def __init__(self, link: PanelLink, state: State, *, width: int = 0, height: int = 0,
@@ -35,10 +39,9 @@ class Display:
         self.shown_at: Optional[float] = None
         self.last_error: Optional[str] = None
         self._show_lock = asyncio.Lock()
-        # set_pixel drawing ("fun mode" on the panel)
+        # set_pixel drawing: the panel only draws set_pixel in its "fun mode"
         self.fun_mode = False
-        self._pixels: Optional[Image.Image] = None
-        self._pixels_known: set[tuple[int, int]] = set()
+        self._pixels: Optional[Image.Image] = None     # the drawing, while it is on show
         # live mode
         self._live_frame: Optional[Image.Image] = None
         self._live_event = asyncio.Event()
@@ -70,13 +73,10 @@ class Display:
         if content.kind != "live":
             await self.stop_live()
         async with self._show_lock:
-            if self.fun_mode:
-                self.fun_mode, self._pixels = False, None
-                await self.link.send(protocol.set_fun_mode(False), wait=wait)
+            await self._leave_fun_mode(wait)
             messages = content.payload()
             if messages:
-                timeout = max(self.link.ack_timeout, 2.0 + content.size / 20000)
-                await self.link.send(messages, wait=wait, timeout=timeout)
+                await self.link.send(messages, wait=wait, timeout=self._upload_timeout(content))
             self.current = content
             self.shown_at = time.time()
             if remember:   # notifications are shown but not remembered across restarts
@@ -99,40 +99,71 @@ class Display:
         self.state.update(orientation=int(value))
 
     async def set_pixels(self, pixels: list[tuple[int, int, tuple[int, int, int]]], *,
-                         clear: bool = False) -> None:
-        """Set individual pixels with the panel's own set_pixel command (about 850 a second)."""
+                         clear: bool = False) -> str:
+        """Set individual pixels, on top of what earlier calls drew (or on black, with ``clear``).
+
+        A few changes go as the panel's own set_pixel commands, about 30 ms each, which only
+        work in its fun mode; starting fun mode blanks the screen. Anything bigger goes as one
+        picture. Returns how it was sent: "set_pixel" or "picture".
+        """
         await self.stop_live()
         async with self._show_lock:
-            if not self.fun_mode or self._pixels is None:
-                await self.link.send(protocol.set_fun_mode(True), wait=5)
-                self.fun_mode = True
-                self._pixels = Image.new("RGB", (self.width, self.height))
-                self._pixels_known = set()     # what the panel shows until each pixel is set
-            canvas = self._pixels
-            wanted = {(x, y): tuple(rgb) for x, y, rgb in pixels}
-            if clear:
-                for y in range(self.height):
-                    for x in range(self.width):
-                        wanted.setdefault((x, y), (0, 0, 0))
-            px = canvas.load()
-            known = self._pixels_known
-            changes = [(x, y, rgb) for (x, y), rgb in wanted.items()
-                       if (x, y) not in known or px[x, y] != rgb]
-            if changes:
-                await self.link.send_unacked(protocol.set_pixel(x, y, rgb) for x, y, rgb in changes)
-                # The reply to set_time only comes once everything queued before it is drawn.
-                await self.link.send(protocol.set_time(), timeout=max(5.0, len(changes) / 300))
-                for x, y, rgb in changes:
-                    px[x, y] = rgb
-                    known.add((x, y))
-            png = to_png(canvas)
-            self.current = Content("png", "pixels", protocol.upload("png", png), preview=png,
-                                   source={"type": "pixels"})
+            w, h = self.width, self.height
+            before = self._drawing()
+            after = Image.new("RGB", (w, h)) if clear or before is None else before.copy()
+            px = after.load()
+            for x, y, rgb in pixels:
+                px[x, y] = tuple(rgb)
+            lit = [(x, y, px[x, y]) for y in range(h) for x in range(w) if px[x, y] != (0, 0, 0)]
+            if self.fun_mode and before is not None:
+                old = before.load()
+                changed = [(x, y, px[x, y]) for y in range(h) for x in range(w) if px[x, y] != old[x, y]]
+                # Starting fun mode again blanks the screen, which can beat turning pixels off.
+                restart = len(lit) + 2 < len(changed)
+            else:
+                changed, restart = lit, True
+            writes = len(lit) + 1 + int(self.fun_mode) if restart else len(changed)
+            png = to_png(after)
+            content = Content("png", "pixels", protocol.upload("png", png), preview=png,
+                              source={"type": "pixels"})
+            if writes > PIXEL_WRITES_MAX:
+                await self._leave_fun_mode()
+                await self.link.send(content.payload(), wait=5, timeout=self._upload_timeout(content))
+                sent_as = "picture"
+            else:
+                if restart:
+                    await self._leave_fun_mode()
+                    await self.link.send(protocol.set_fun_mode(True), wait=5)
+                    self.fun_mode = True
+                todo = lit if restart else changed
+                if todo:
+                    await self.link.send_unacked(protocol.set_pixel(x, y, rgb) for x, y, rgb in todo)
+                sent_as = "set_pixel"
+            self._pixels = after
+            self.current = content
             self.shown_at = time.time()
+            return sent_as
+
+    def _drawing(self) -> Optional[Image.Image]:
+        """The set_pixel drawing, if that is what the panel is showing."""
+        if self._pixels is not None and self.current is not None \
+                and self.current.source.get("type") == "pixels":
+            return self._pixels
+        return None
+
+    async def _leave_fun_mode(self, wait: float = 5.0) -> None:
+        if self.fun_mode:
+            self.fun_mode = False
+            await self.link.send(protocol.set_fun_mode(False), wait=wait)
+
+    def _upload_timeout(self, content: Content) -> float:
+        return max(self.link.ack_timeout, 2.0 + content.size / 20000)
 
     async def restore(self) -> None:
         """Called after every (re)connect: put brightness, power and content back."""
-        self.fun_mode, self._pixels = False, None
+        # The panel may still be in fun mode, where nothing else shows. A set_pixel drawing
+        # is put back as a picture.
+        await self._leave_fun_mode(wait=0)
         brightness = self.state.get("brightness")
         if brightness is not None:
             await self.link.send(protocol.set_brightness(int(brightness)))
@@ -149,7 +180,7 @@ class Display:
             return
         if self.current is not None:
             try:
-                await self.show(self.current, wait=0)
+                await self.show(self.current, wait=0, remember=False)
             except PanelError as exc:
                 log.warning("Could not restore %s after reconnecting: %s", self.current.label, exc)
 
@@ -193,12 +224,10 @@ class Display:
             png = to_png(frame)
             if png == self._live_last_png:
                 continue
-            if self.fun_mode:
-                self.fun_mode, self._pixels = False, None
-                try:
-                    await self.link.send(protocol.set_fun_mode(False))
-                except PanelError:
-                    pass
+            try:
+                await self._leave_fun_mode(wait=0)
+            except PanelError:
+                pass
             try:
                 await self.link.send(protocol.upload("png", png), retries=1, wait=2)
             except PanelBusy:

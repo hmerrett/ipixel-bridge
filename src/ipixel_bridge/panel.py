@@ -99,6 +99,46 @@ async def _bluez_mtu(char) -> Optional[int]:
             bus.disconnect()
 
 
+async def _bluez_drop_leftover(address: str, adapter: Optional[str] = None) -> bool:
+    """Disconnect the panel if BlueZ on this machine still has it connected.
+
+    A program killed before it can disconnect (a crash, kill -9) leaves BlueZ holding the link
+    open. The panel does not advertise while connected, so nothing could find it again. Linux
+    only; returns True if a connection was dropped.
+    """
+    try:
+        from dbus_fast import BusType, Message, MessageType
+        from dbus_fast.aio import MessageBus
+    except ImportError:
+        return False
+    bus = None
+    try:
+        bus = await MessageBus(bus_type=BusType.SYSTEM).connect()
+        reply = await bus.call(Message(destination="org.bluez", path="/",
+                                       interface="org.freedesktop.DBus.ObjectManager",
+                                       member="GetManagedObjects"))
+        if reply.message_type != MessageType.METHOD_RETURN:
+            return False
+        dropped = False
+        for path, interfaces in reply.body[0].items():
+            device = interfaces.get("org.bluez.Device1")
+            if not device or str(device["Address"].value).upper() != address.upper():
+                continue
+            if adapter and not path.startswith(f"/org/bluez/{adapter}/"):
+                continue
+            if "Connected" in device and device["Connected"].value:
+                done = await bus.call(Message(destination="org.bluez", path=path,
+                                              interface="org.bluez.Device1", member="Disconnect"))
+                dropped = dropped or done.message_type == MessageType.METHOD_RETURN
+        return dropped
+    except Exception as exc:  # noqa: BLE001
+        log.debug("Could not check BlueZ for a leftover connection: %s", exc)
+        return False
+    finally:
+        if bus is not None:
+            bus.disconnect()
+
+
 @dataclass
 class _Waiter:
     command: bytes
@@ -215,14 +255,23 @@ class PanelLink:
     def _bluez_kwargs(self) -> dict:
         return {"bluez": {"adapter": self.adapter}} if self.adapter else {}
 
-    async def _connect(self) -> None:
-        self.state = "scanning"
+    async def _find(self):
         try:
-            device = await BleakScanner.find_device_by_address(
+            return await BleakScanner.find_device_by_address(
                 self.address, timeout=self.scan_timeout, **self._bluez_kwargs())
         except TypeError:  # bleak < 1.0 takes adapter= directly
-            device = await BleakScanner.find_device_by_address(
+            return await BleakScanner.find_device_by_address(
                 self.address, timeout=self.scan_timeout, adapter=self.adapter)
+
+    async def _connect(self) -> None:
+        self.state = "scanning"
+        device = await self._find()
+        if device is None and await _bluez_drop_leftover(self.address, self.adapter):
+            log.warning("BlueZ was still connected to %s, though not for this program (one that "
+                        "stopped without disconnecting, or another program using the panel); "
+                        "disconnected it", self.address)
+            await asyncio.sleep(1)
+            device = await self._find()
         if device is None:
             raise PanelNotConnected(
                 "panel not advertising (switched off, out of range, or still connected to the phone app?)")
@@ -339,15 +388,16 @@ class PanelLink:
                     log.info("MTU exchange finished: now %d-byte writes", self._chunk)
         return self._chunk
 
-    async def _write(self, data: bytes) -> None:
+    async def _write(self, data: bytes, *, response: Optional[bool] = None) -> None:
         client = self._client
         if client is None:
             raise PanelNotConnected("not connected")
         chunk = self._chunk_size()
+        with_response = self._with_response if response is None else response
         try:
             for pos in range(0, len(data), chunk):
                 await client.write_gatt_char(self._char, data[pos:pos + chunk],
-                                             response=self._with_response)
+                                             response=with_response)
         except (BleakError, EOFError, OSError) as exc:
             self._force_reconnect(f"write failed: {exc}")
             raise PanelNotConnected(str(exc)) from exc
@@ -356,7 +406,7 @@ class PanelLink:
 
     async def _transact(self, message: bytes, timeout: float) -> Optional[bytes]:
         if not protocol.expects_reply(message):
-            await self._write(message)
+            await self._write(message, response=True)   # see send_unacked
             return None
         future = asyncio.get_running_loop().create_future()
         self._waiter = _Waiter(protocol.command_id(message), future)
@@ -407,12 +457,18 @@ class PanelLink:
             raise PanelBusy("the panel kept rejecting the upload")
 
     async def send_unacked(self, messages: Iterable[bytes]) -> None:
-        """Fire-and-forget writes (set_pixel) under the same lock."""
+        """Commands the panel never answers (set_pixel), one after another under the same lock.
+
+        Each one goes as a write with response. The panel silently drops writes that reach it
+        too close together (about one per connection interval gets through) and has no way of
+        saying it is ready for the next, so waiting for Bluetooth's own response is what keeps
+        them apart: about 33 a second, every one of them drawn.
+        """
         async with self._lock:
             if not self._connected.is_set():
                 raise PanelNotConnected(f"panel not connected ({self.state})")
             for message in messages:
-                await self._write(message)
+                await self._write(message, response=True)
 
     async def sync_clock(self) -> None:
         reply = await self.send(protocol.set_time(), retries=0)

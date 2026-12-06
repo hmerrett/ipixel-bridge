@@ -403,14 +403,14 @@ def _pixel_list(items: Any, w: int, h: int) -> list[tuple[int, int, tuple[int, i
 
 @routes.post("/api/pixels")
 async def pixels(request: web.Request) -> web.Response:
-    """Set individual pixels with the panel's set_pixel command: fine for a few, slow for many."""
+    """Set individual pixels: a few as set_pixel commands, more than that as one picture."""
     b = bridge(request)
     data = await body_json(request)
     items = _pixel_list(data.get("pixels"), b.display.width, b.display.height)
     b.rotation.hold_for_manual(hold_of(data))
     started = time.monotonic()
-    await b.display.set_pixels(items, clear=as_bool(data.get("clear")))
-    return ok({"pixels": len(items), "seconds": round(time.monotonic() - started, 2)})
+    sent_as = await b.display.set_pixels(items, clear=as_bool(data.get("clear")))
+    return ok({"pixels": len(items), "sent_as": sent_as, "seconds": round(time.monotonic() - started, 2)})
 
 
 @routes.post("/api/live/stop")

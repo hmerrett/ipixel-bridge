@@ -70,14 +70,13 @@ async def run_bench(address: str, *, quick: bool = False, adapter: Optional[str]
                                             "fps": round(frames / took, 2),
                                             "busy_retries": link.stats.rejected - rejected}
 
-        # 3. set_pixel, fired without acknowledgements. A set_time afterwards only gets its
-        #    reply once the panel has worked through everything queued before it.
+        # 3. set_pixel, which the panel never acknowledges. Each goes as a write with response
+        #    (see PanelLink.send_unacked): sent any faster, the panel drops them.
         await link.send(protocol.set_fun_mode(True))
-        count = min(w * h, 192 if quick else 768)
+        count = min(w * h, 96 if quick else 192)
         pixels = [protocol.set_pixel(i % w, (i // w) % h, hsv(i / count, 1, 0.5)) for i in range(count)]
         t = time.monotonic()
         await link.send_unacked(pixels)
-        await link.send(protocol.set_time(), timeout=120)
         took = time.monotonic() - t
         rate = count / took
         result["set_pixel"] = {"pixels": count, "pixels_per_second": round(rate),

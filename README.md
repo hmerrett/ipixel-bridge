@@ -32,7 +32,8 @@ they were taken are in [docs/benchmarks.md](docs/benchmarks.md).
 | Connecting | about 0.5 s, then 514-byte writes at a 15 ms connection interval |
 | A command and its acknowledgement | 25–30 ms |
 | Whole frames as PNG | about 5–6 a second at best; the panel needs roughly 160 ms per frame |
-| `set_pixel` | about 850 pixels a second, so roughly 2 s for the whole screen |
+| `set_pixel` | about 33 pixels a second; sent any faster, the panel silently drops them |
+| GIF playback | as encoded: a loop of 100 frames at 100 ms takes 10 s |
 | GIF upload | about 36 KB/s; an 800-frame, 157 KB GIF was accepted |
 | Native text | about 1 KB, acknowledged within 0.2 s |
 
@@ -117,7 +118,7 @@ default). Add `"hold": 60` to choose, `0` to pause until resumed or `-1` to stop
 | `POST /api/brightness` | `level` 0–100 |
 | `POST /api/power` | `on` true or false; leave it out to toggle. The rotation waits while the panel is off |
 | `POST /api/orientation` | `value` 0–3 |
-| `POST /api/pixels` | `pixels`: `[[x, y, "#rrggbb"], ...]`, optional `clear`. Uses the panel's `set_pixel`, so keep it to small changes |
+| `POST /api/pixels` | `pixels`: `[[x, y, "#rrggbb"], ...]`, optional `clear`. Draws on top of the last call. Up to 8 changes go as the panel's own `set_pixel` (about 30 ms each); more go as one picture (about 0.2 s). The reply's `sent_as` says which |
 | `POST /api/frame` | Live mode: `width × height × 3` bytes of raw RGB, or any image. The newest frame wins |
 | `POST /api/live/stop` | Leave live mode |
 | `GET`/`PUT /api/rotation` | Read or replace the rotation (`{"items": [...]}`) |
@@ -181,7 +182,7 @@ over the effect with an outline so it stays readable.
 | `meteor` | Meteors with glowing tails streaking across. | `colour`, `count` |
 | `countdown` | A twinkling tree, the number of sleeps left and "until Christmas". After Christmas it counts down to New Year. | `target`, `unit`, `icon`, `number_colour`, `text_colour`, `accent_colour`, `snow`, `date` |
 | `countdown_phrase` | One of the cheeky countdown phrases, scrolling past with the number filled in. | `target`, `phrase`, `colour`, `snow`, `step`, `date` |
-| `testcard` | Red down the left, green down the right, blue along the top and a yellow pixel top left, for checking orientation and colour order. | – |
+| `testcard` | Red down the left and green down the right (each two pixels wide), blue along the top and a yellow pixel top left, for checking orientation and colour order. | – |
 | `stopwatch` | Counts tenths of a second, for checking GIF timing against a real stopwatch. | `seconds`, `step` |
 
 `ipixel-bridge effects` lists the parameters with their defaults, and
@@ -248,9 +249,16 @@ is simple. Every message starts with its length (two bytes, little-endian) and a
 command, goes to characteristic `FA02` in one write and is answered on `FA03` with
 `05 00 <command> <status>` (0 busy, 1 next window please, 3 done). Pictures and GIFs go in
 12 KiB windows, each with the total size and a CRC-32. `set_pixel` is the only command that is
-not acknowledged. ipixel-bridge uses pypixelcolor's tables for the device types and its text
-encoder; the rest is its own, built on [bleak](https://github.com/hbldh/bleak) and
-[aiohttp](https://docs.aiohttp.org/).
+not acknowledged, and the panel silently drops `set_pixel` writes that arrive too close
+together, so the bridge sends each one as a write with response, which paces them.
+ipixel-bridge uses pypixelcolor's tables for the device types and its text encoder; the rest is
+its own, built on [bleak](https://github.com/hbldh/bleak) and [aiohttp](https://docs.aiohttp.org/).
+
+The bridge keeps one connection open. When it drops, the bridge reconnects with a back-off
+and puts the brightness, power and current picture back. The panel stops advertising while
+anything is connected to it, so if BlueZ on the same machine is still holding a connection
+that a stopped program left behind (after a crash or `kill -9`), the bridge disconnects it
+rather than waiting for an advertisement that never comes.
 
 GIFs are encoded with one shared palette, no dithering and no per-frame colour tables, which
 keeps them small: the effects come out between 1 and 85 KB. Effects are rendered with Pillow;
