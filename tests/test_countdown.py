@@ -43,3 +43,10 @@ def test_one_sleep_is_singular():
 def test_countdown_effects_render_on_any_day(name, day):
     frames, ms = get_effect(name).render(96, 16, {"date": day})
     assert frames and all(f.size == (96, 16) for f in frames)
+
+
+def test_phrases_fill_in_the_number():
+    for phrase in cd.PHRASES + cd.NEW_YEAR_PHRASES:
+        assert phrase.count("{N}") == 1
+    assert all("Christmas" in p or "Santa" in p for p in cd.PHRASES)
+    assert all("New Year" in p for p in cd.NEW_YEAR_PHRASES)

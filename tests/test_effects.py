@@ -13,7 +13,7 @@ def test_every_effect_renders_at_96x16(name):
 
 
 @pytest.mark.parametrize("size", [(64, 16), (32, 32), (64, 64)])
-@pytest.mark.parametrize("name", ["snowfall", "fairy_lights", "countdown", "merry_christmas", "sleigh", "testcard"])
+@pytest.mark.parametrize("name", ["snowfall", "fairy_lights", "countdown", "merry_christmas", "sleigh", "marquee"])
 def test_other_panel_sizes(name, size):
     frames, _ = get_effect(name).render(*size, {})
     assert all(f.size == size for f in frames)

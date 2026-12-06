@@ -4,9 +4,10 @@ from __future__ import annotations
 
 import asyncio
 import copy
+import itertools
 import logging
 import time
-from datetime import datetime, time as dtime
+from datetime import datetime
 from typing import Optional
 from zoneinfo import ZoneInfo
 
@@ -21,26 +22,43 @@ log = logging.getLogger(__name__)
 
 XMAS_SEASON = ["12-01", "12-26"]
 
-DEFAULT_ITEMS: list[dict] = [
+# The countdown is the panel's main job, so the built-in rotation puts two countdown cards
+# before every scene. The three kinds of card take turns.
+COUNTDOWN_CARDS: list[dict] = [
     {"type": "effect", "name": "countdown", "duration": 15, "title": "Countdown"},
-    {"type": "effect", "name": "snowfall", "duration": 20, "between": XMAS_SEASON},
     {"type": "effect", "name": "countdown_phrase", "duration": 10, "full_loop": True, "vary": True,
      "title": "Countdown phrase"},
-    {"type": "clock", "style": 1, "duration": 15},
-    {"type": "effect", "name": "christmas_trees", "duration": 20, "between": XMAS_SEASON},
-    {"type": "effect", "name": "fairy_lights", "duration": 20, "between": XMAS_SEASON},
     {"type": "effect", "name": "countdown", "params": {"icon": "advent"}, "duration": 15,
      "title": "Advent countdown"},
-    {"type": "effect", "name": "sleigh", "duration": 20, "full_loop": True, "between": XMAS_SEASON},
-    {"type": "effect", "name": "robin", "duration": 20, "full_loop": True, "between": XMAS_SEASON},
-    {"type": "effect", "name": "countdown_phrase", "duration": 10, "full_loop": True, "vary": True,
-     "title": "Countdown phrase"},
-    {"type": "effect", "name": "fireplace", "duration": 20, "between": XMAS_SEASON},
-    {"type": "effect", "name": "starry_night", "duration": 20, "between": XMAS_SEASON},
-    {"type": "effect", "name": "merry_christmas", "duration": 15, "between": ["12-15", "12-26"]},
-    {"type": "effect", "name": "fireworks", "duration": 20, "between": ["12-27", "01-02"],
-     "params": {"text": "Happy New Year"}},
 ]
+
+# Each entry is one slot in the rotation. The two in the last slot never run on the same day.
+SCENES: list[list[dict]] = [
+    [{"type": "effect", "name": "snowfall", "duration": 20, "between": XMAS_SEASON}],
+    [{"type": "effect", "name": "christmas_trees", "duration": 20, "between": XMAS_SEASON}],
+    [{"type": "effect", "name": "fairy_lights", "duration": 20, "between": XMAS_SEASON}],
+    [{"type": "effect", "name": "sleigh", "duration": 20, "full_loop": True, "between": XMAS_SEASON}],
+    [{"type": "effect", "name": "robin", "duration": 20, "full_loop": True, "between": XMAS_SEASON}],
+    [{"type": "effect", "name": "fireplace", "duration": 20, "between": XMAS_SEASON}],
+    [{"type": "effect", "name": "starry_night", "duration": 20, "between": XMAS_SEASON}],
+    [{"type": "effect", "name": "marquee", "duration": 20, "between": XMAS_SEASON}],
+    [{"type": "effect", "name": "merry_christmas", "duration": 15, "between": ["12-15", "12-26"]},
+     {"type": "effect", "name": "fireworks", "duration": 20, "between": ["12-27", "01-02"],
+      "params": {"text": "Happy New Year"}}],
+]
+
+
+def with_countdown(slots: list[list[dict]], cards: list[dict], per_slot: int = 2) -> list[dict]:
+    """Put ``per_slot`` countdown cards before each slot, taking the cards in turn."""
+    deck = itertools.cycle(cards)
+    items: list[dict] = []
+    for slot in slots:
+        items += [copy.deepcopy(next(deck)) for _ in range(per_slot)]
+        items += copy.deepcopy(slot)
+    return items
+
+
+DEFAULT_ITEMS: list[dict] = with_countdown(SCENES, COUNTDOWN_CARDS)
 
 ITEM_TYPES = {"effect", "text", "clock", "file"}
 
@@ -115,8 +133,10 @@ class Rotation:
         self.night_cfg = night or {"enabled": False}
         self.manual_hold = manual_hold
         self.max_gif_bytes = max_gif_bytes
+        # The configured items (or the built-in rotation), checked now so mistakes show at start-up.
+        self.base_items = [normalise_item(i) for i in (items or DEFAULT_ITEMS)]
         saved = display.state.get("rotation_items")
-        self.items = [normalise_item(i) for i in (saved if saved is not None else (items or DEFAULT_ITEMS))]
+        self.items = self._saved_items(saved) if saved is not None else copy.deepcopy(self.base_items)
         saved_enabled = display.state.get("rotation_enabled")
         self.mode = "running" if (enabled if saved_enabled is None else saved_enabled) else "stopped"
         self.hold_until: Optional[float] = None
@@ -195,6 +215,21 @@ class Rotation:
         self.hold_until = None
         self._poke()
 
+    def _saved_items(self, saved: list) -> list[dict]:
+        """Items saved through the API. Any that no longer work (an effect that has since been
+        removed, say) are skipped, so an upgrade cannot stop the service starting."""
+        items = []
+        for item in saved:
+            try:
+                items.append(normalise_item(item))
+            except (ValueError, KeyError, TypeError) as exc:
+                log.warning("Skipping a saved rotation item that no longer works (%s): %s",
+                            exc.args[0] if exc.args else exc, item)
+        if saved and not items:
+            log.warning("None of the saved rotation items work any more; using the configured (or built-in) rotation")
+            return copy.deepcopy(self.base_items)
+        return items
+
     def set_items(self, items: list[dict]) -> None:
         self.items = [normalise_item(i) for i in items]
         self.display.state.update(rotation_items=self.items)
@@ -202,7 +237,7 @@ class Rotation:
         self._poke()
 
     def reset_items(self) -> None:
-        self.items = [normalise_item(i) for i in DEFAULT_ITEMS]
+        self.items = copy.deepcopy(self.base_items)
         self.display.state.update(rotation_items=None)
         self.index = -1
         self._poke()

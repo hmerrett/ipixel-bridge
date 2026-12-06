@@ -15,7 +15,7 @@ from typing import TYPE_CHECKING, Any, Optional
 from aiohttp import web
 from PIL import Image
 
-from . import __version__, protocol
+from . import __version__
 from . import content as content_mod
 from .effects import REGISTRY, get_effect, list_effects
 from .panel import PanelBusy, PanelError, PanelNotConnected, PanelTimeout

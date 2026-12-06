@@ -139,7 +139,7 @@ curl -X POST http://pi:9616/api/text -d text="Dinner's ready" -d colour=ffd040
 curl -X POST http://pi:9616/api/notify -H 'Content-Type: application/json' \
      -d '{"text": "Someone at the door", "duration": 20}'
 curl -X POST http://pi:9616/api/effects/fairy_lights -H 'Content-Type: application/json' \
-     -d '{"params": {"mode": "chase", "text": "Merry Christmas"}}'
+     -d '{"params": {"strands": 1, "text": "Merry Christmas"}}'
 curl -X POST 'http://pi:9616/api/image?fit=cover&save=1' --data-binary @family.gif
 curl -X POST http://pi:9616/api/countdown -d style=card -d unit=sleeps
 ```
@@ -164,31 +164,17 @@ over the effect with an outline so it stays readable.
 | Effect | What it is | Parameters |
 |---|---|---|
 | `snowfall` | Snow drifting down in layers, settling on the ground, with optional text over it. | `flakes`, `wind`, `colour`, `background`, `ground`, `text`, `text_colour` |
-| `fairy_lights` | Strings of coloured bulbs that twinkle, chase or alternate. | `mode`, `colours`, `strands`, `spacing`, `background`, `text`, `text_colour` |
+| `fairy_lights` | Strings of coloured bulbs, twinkling. | `colours`, `strands`, `spacing`, `background`, `text`, `text_colour` |
 | `christmas_trees` | A row of trees with twinkling baubles, glinting stars and falling snow. | `trees`, `colours`, `snow`, `background` |
-| `candy_cane` | Scrolling diagonal candy stripes, with optional text. | `colours`, `stripe`, `text`, `text_colour` |
 | `fireplace` | A crackling log fire to warm the room. | `logs`, `height` |
 | `sleigh` | Father Christmas and his reindeer crossing a starry sky above snowy rooftops. | `reindeer`, `direction`, `stars` |
-| `merry_christmas` | Festive text with a glittering fill and snow. Scrolls if it will not fit. | `text`, `style`, `colours`, `snow`, `layout` |
-| `baubles` | Shiny baubles swinging gently on their threads. | `count`, `colours`, `background` |
+| `merry_christmas` | Festive text with snow, filled with glitter, candy stripes or a solid colour. Scrolls if it will not fit. | `text`, `style`, `colours`, `snow`, `layout` |
 | `starry_night` | Twinkling stars, a shooting star and a cosy cottage in the snow. | `stars`, `cottage` |
 | `robin` | A robin hopping about under a sprig of holly while the snow falls. | `snow` |
-| `rainbow` | A rainbow sweeping across the panel. | `width`, `angle`, `text`, `text_colour` |
-| `plasma` | Smoothly swirling colour. | `palette`, `colours`, `text`, `text_colour` |
-| `twinkle` | Pixels fading in and out at random, like stars or fairy lights. | `palette`, `colours`, `density`, `background`, `text`, `text_colour` |
-| `matrix` | Green code raining down the panel. | `colour`, `density` |
-| `scanner` | A glowing bar sweeping back and forth. | `colour`, `size`, `text`, `text_colour` |
-| `colour_wipe` | Colours wiping across one after another. | `palette`, `colours`, `text`, `text_colour` |
 | `marquee` | Chasing bulbs round the edge, like a theatre sign, with your text inside. | `palette`, `colours`, `text`, `text_colour` |
-| `confetti` | Bursts of colourful confetti. | `palette`, `colours`, `density`, `text`, `text_colour` |
 | `fireworks` | Rockets bursting into colour. Good for New Year's Eve. | `palette`, `colours`, `rockets`, `text`, `text_colour` |
-| `aurora` | Northern lights rippling across the sky. | `colours`, `text`, `text_colour` |
-| `breathe` | The whole panel slowly fading in and out. | `colour`, `text`, `text_colour` |
-| `meteor` | Meteors with glowing tails streaking across. | `colour`, `count` |
 | `countdown` | A twinkling tree, the number of sleeps left and "until Christmas". After Christmas it counts down to New Year. | `target`, `unit`, `icon`, `number_colour`, `text_colour`, `accent_colour`, `snow`, `date` |
-| `countdown_phrase` | One of the cheeky countdown phrases, scrolling past with the number filled in. | `target`, `phrase`, `colour`, `snow`, `step`, `date` |
-| `testcard` | Red down the left and green down the right (each two pixels wide), blue along the top and a yellow pixel top left, for checking orientation and colour order. | – |
-| `stopwatch` | Counts tenths of a second, for checking GIF timing against a real stopwatch. | `seconds`, `step` |
+| `countdown_phrase` | One of the countdown phrases, scrolling past with the number filled in. | `target`, `phrase`, `colour`, `snow`, `step`, `date` |
 
 `ipixel-bridge effects` lists the parameters with their defaults, and
 `ipixel-bridge render snowfall -p wind=1 --scale 8` writes a GIF without a panel.
@@ -199,15 +185,16 @@ over the effect with an outline so it stays readable.
 Advent), the number in big digits and "sleeps until Christmas". It says "1 sleep", "Merry
 Christmas!" on the day, counts down to New Year from Boxing Day and says "Happy New Year!" on
 1 January. `unit` can be `sleeps`, `days` or `nights`, and `date=2026-12-24` previews any day.
-`countdown_phrase` scrolls one of a list of cheeky phrases ("Expect turkey-related flatulence
-in 20 days.") or your own `phrase` with `{N}` in it.
+`countdown_phrase` scrolls one of a short list of phrases ("Santa is loading the sleigh. ETA
+20 days.") or your own `phrase` with `{N}` in it.
 
 ## The rotation
 
-With no items configured, the rotation is a festive one: the countdown, snow, the scrolling
-phrases, the clock, trees, fairy lights, the Advent countdown, the sleigh, the robin, the fire
-and the starry night, with "Merry Christmas" from 15 December and fireworks over New Year. The
-Christmas items only run from 1 to 26 December; the countdown and clock run all year.
+With no items configured, the rotation is a festive one built round the countdown. Two
+countdown cards come before every scene, taking turns between the tree card, a scrolling phrase
+and the Advent card. The scenes are snow, trees, fairy lights, the sleigh, the robin, the fire,
+the starry night and the marquee, with "Merry Christmas" from 15 December and fireworks over New
+Year. The scenes only run from 1 to 26 December; the countdown cards run all year.
 
 Each item has a `type` (`effect`, `text`, `clock`, `file`, or the shorthand `countdown`), a
 `duration` in seconds and, optionally:
@@ -266,9 +253,10 @@ that a stopped program left behind (after a crash or `kill -9`), the bridge disc
 rather than waiting for an advertisement that never comes.
 
 GIFs are encoded with one shared palette, no dithering and no per-frame colour tables, which
-keeps them small: the effects come out between 1 and 85 KB. Effects are rendered with Pillow;
-a Raspberry Pi 4 renders and encodes all 26 in under 9 seconds, the slowest in about a second,
-so they are rendered when needed and kept in a small cache in memory.
+keeps them small: the effects come out between 4 and 80 KB, the longest countdown phrase being
+the biggest. Effects are rendered with Pillow; a Raspberry Pi 4 renders and encodes all 12 in
+under 5 seconds, the slowest (the fire) in about a second, so they are rendered when needed and
+kept in a small cache in memory.
 
 ## Development
 

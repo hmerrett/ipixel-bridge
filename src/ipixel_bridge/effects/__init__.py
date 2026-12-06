@@ -1,6 +1,6 @@
 """Effects: seamless animation loops rendered to GIF and played by the panel itself."""
 
-from . import christmas, classic, countdown, test  # noqa: F401  (registers the effects)
+from . import christmas, classic, countdown  # noqa: F401  (registers the effects)
 from .base import REGISTRY, Effect, Param
 
 __all__ = ["REGISTRY", "Effect", "Param", "get_effect", "list_effects"]

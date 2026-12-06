@@ -7,7 +7,7 @@ import math
 from PIL import Image
 
 from ..render import sprites
-from ..render.canvas import Colour, gradient, hsv, mix, scale
+from ..render.canvas import Colour, mix, scale
 from ..render.fonts import SMALL, unifont
 from .base import (SPEED, Param, blank, crossfade_loop, draw_flakes_smooth, effect, frame_ms,
                    make_flakes, overlay_text, plot, twinkle, vertical_gradient)
@@ -70,17 +70,16 @@ def _wire_y(x: float, base: float, sag: float, span: float, offset: float) -> fl
 
 
 @effect("fairy_lights", "Fairy lights",
-        "Strings of coloured bulbs that twinkle, chase or alternate.",
+        "Strings of coloured bulbs, twinkling.",
         tags=["christmas"],
         params=[SPEED,
-                Param("mode", "choice", "twinkle", "Pattern", choices=["twinkle", "chase", "alternate", "steady", "rainbow"]),
                 Param("colours", "colours", XMAS, "Bulb colours, comma separated"),
                 Param("strands", "int", 2, "One or two strings", 1, 2),
                 Param("spacing", "int", 6, "Pixels between bulbs", 4, 12),
                 Param("background", "colour", "#000000", "Background colour"),
                 Param("text", "text", "", "Text to show between the strings"),
                 Param("text_colour", "colour", "#ffffff", "Text colour")])
-def fairy_lights(ctx, speed, mode, colours, strands, spacing, background, text, text_colour):
+def fairy_lights(ctx, speed, colours, strands, spacing, background, text, text_colour):
     loop = 48
     w, h = ctx.width, ctx.height
     if strands == 1:
@@ -92,9 +91,7 @@ def fairy_lights(ctx, speed, mode, colours, strands, spacing, background, text, 
         for n, x in enumerate(range(2 + s * (spacing // 2), w, spacing)):
             y = int(round(_wire_y(x, base, sag, span, off)))
             bulbs.append({"x": x, "y": y, "c": colours[(n + s) % len(colours)],
-                          "period": ctx.rng.choice((1, 2, 3, 4)), "phase": ctx.rng.random(),
-                          "i": len(bulbs)})
-    count = max(1, len(bulbs))
+                          "period": ctx.rng.choice((1, 2, 3, 4)), "phase": ctx.rng.random()})
     frames = []
     for f in range(loop):
         t = f / loop
@@ -105,18 +102,7 @@ def fairy_lights(ctx, speed, mode, colours, strands, spacing, background, text, 
                 plot(px, ctx, x, _wire_y(x, base, sag, span, off), (0, 40, 8))
         for b in bulbs:
             colour = b["c"]
-            if mode == "twinkle":
-                level = 0.15 + 0.85 * twinkle(t, b["period"], b["phase"]) ** 2
-            elif mode == "chase":
-                level = 0.1 + 0.9 * max(0.0, math.cos(2 * math.pi * (t * 2 - b["i"] / 8))) ** 3
-            elif mode == "alternate":
-                v = 0.5 + 0.5 * math.cos(2 * math.pi * t * 2)
-                level = 0.1 + 0.9 * (v if b["i"] % 2 else 1 - v)
-            elif mode == "rainbow":
-                colour = hsv(b["i"] / count + t)
-                level = 1.0
-            else:
-                level = 1.0 if (b["phase"] > 0.08 or (f // 3) % 2) else 0.35
+            level = 0.15 + 0.85 * twinkle(t, b["period"], b["phase"]) ** 2
             # A C9-style bulb: socket, a three-wide body and a tip.
             core = scale(colour, level)
             side = scale(colour, level * 0.55)
@@ -170,36 +156,6 @@ def christmas_trees(ctx, speed, trees, colours, snow, background):
                     plot(px, ctx, star_x + dx, 1 + dy, scale((255, 240, 160), glint * 0.7), add=True)
         frames.append(img)
     return frames, frame_ms(90, speed)
-
-
-@effect("candy_cane", "Candy cane",
-        "Scrolling diagonal candy stripes, with optional text.",
-        tags=["christmas"],
-        params=[SPEED,
-                Param("colours", "colours", "#ff0000,#ffffff", "Stripe colours"),
-                Param("stripe", "int", 4, "Stripe width in pixels", 2, 12),
-                Param("text", "text", "", "Text to show over the stripes"),
-                Param("text_colour", "colour", "#00a020", "Text colour")])
-def candy_cane(ctx, speed, colours, stripe, text, text_colour):
-    period = stripe * len(colours)
-    loop = period * max(1, 24 // period) if period < 24 else period
-    frames = []
-    for f in range(loop):
-        img = blank(ctx)
-        px = img.load()
-        shift = f * period / loop * (loop // period)
-        for y in range(ctx.height):
-            for x in range(ctx.width):
-                p = (x + y - shift) % period
-                idx = int(p // stripe)
-                frac = p - idx * stripe
-                c = colours[idx % len(colours)]
-                if frac > stripe - 1:  # soften the leading edge
-                    c = mix(c, colours[(idx + 1) % len(colours)], frac - (stripe - 1))
-                px[x, y] = c
-        overlay_text(img, text, text_colour, outline=(255, 255, 255))
-        frames.append(img)
-    return frames, frame_ms(70, speed)
 
 
 _FIRE = [(0, 0, 0), (31, 7, 7), (47, 15, 7), (71, 15, 7), (87, 23, 7), (103, 31, 7), (119, 31, 7),
@@ -354,11 +310,12 @@ def _layout_text(ctx, text: str):
 
 
 @effect("merry_christmas", "Merry Christmas",
-        "Festive text with a glittering fill and snow. Scrolls if it will not fit.",
+        "Festive text with snow, filled with glitter, candy stripes or a solid colour. "
+        "Scrolls if it will not fit.",
         tags=["christmas", "text"],
         params=[SPEED,
                 Param("text", "text", "Merry Christmas!", "The message"),
-                Param("style", "choice", "glitter", "Letter fill", choices=["glitter", "candy", "rainbow", "solid"]),
+                Param("style", "choice", "glitter", "Letter fill", choices=["glitter", "candy", "solid"]),
                 Param("colours", "colours", "#ff1010,#00c020,#ffb000", "Fill colours"),
                 Param("snow", "bool", True, "Falling snow behind the text"),
                 Param("layout", "choice", "auto", "auto, scroll or static", choices=["auto", "scroll", "static"])])
@@ -378,8 +335,6 @@ def merry_christmas(ctx, speed, text, style, colours, snow, layout):
     def fill(x: int, y: int, t: float) -> Colour:
         if style == "solid":
             return colours[0]
-        if style == "rainbow":
-            return hsv(x / 64 + t)
         if style == "candy":
             return colours[0] if ((x + y + int(t * 16)) // 3) % 2 else (255, 255, 255)
         key = (x, y)
@@ -415,50 +370,6 @@ def merry_christmas(ctx, speed, text, style, colours, snow, layout):
                             px[x, y] = fill(mx, my + n * 20, t)
         frames.append(img)
     return frames, frame_ms(base_ms, speed)
-
-
-@effect("baubles", "Swinging baubles",
-        "Shiny baubles swinging gently on their threads.",
-        tags=["christmas"],
-        params=[SPEED,
-                Param("count", "int", 6, "Number of baubles", 1, 12),
-                Param("colours", "colours", "#e00000,#ffb000,#0050ff,#c000c0,#00a030,#c0c0d0", "Bauble colours"),
-                Param("background", "colour", "#000000", "Background colour")])
-def baubles(ctx, speed, count, colours, background):
-    loop = 60
-    w, h = ctx.width, ctx.height
-    gap = w / count
-    items = []
-    for i in range(count):
-        radius = ctx.rng.choice((2, 3, 3))
-        length = ctx.rng.randint(3, h - 2 * radius - 2)
-        items.append({"x": gap * i + gap / 2, "len": length, "r": radius,
-                      "c": colours[i % len(colours)], "amp": ctx.rng.uniform(0.25, 0.5),
-                      "k": ctx.rng.choice((1, 2)), "phase": ctx.rng.random()})
-    frames = []
-    for f in range(loop):
-        t = f / loop
-        img = blank(ctx, background)
-        px = img.load()
-        for it in items:
-            angle = it["amp"] * math.sin(2 * math.pi * (t * it["k"] + it["phase"]))
-            cx = it["x"] + math.sin(angle) * (it["len"] + it["r"])
-            cy = math.cos(angle) * (it["len"] + it["r"])
-            steps = int(it["len"]) + 1
-            for s in range(steps):
-                plot(px, ctx, it["x"] + math.sin(angle) * s, math.cos(angle) * s, (90, 90, 90))
-            plot(px, ctx, it["x"] + math.sin(angle) * it["len"], math.cos(angle) * it["len"], (200, 160, 40))
-            r = it["r"]
-            for yy in range(-r, r + 1):
-                for xx in range(-r, r + 1):
-                    d = math.hypot(xx, yy)
-                    if d <= r + 0.3:
-                        shade = 1.0 - 0.45 * (d / (r + 0.3)) ** 2
-                        light = max(0.0, 1 - math.hypot(xx + r * 0.45, yy + r * 0.45) / (r * 0.8))
-                        c = mix(scale(it["c"], shade), (255, 255, 255), light * 0.8)
-                        plot(px, ctx, cx + xx, cy + yy, c)
-        frames.append(img)
-    return frames, frame_ms(70, speed)
 
 
 @effect("starry_night", "Starry night",

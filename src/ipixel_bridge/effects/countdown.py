@@ -17,38 +17,17 @@ TIMEZONE = "Europe/London"   # replaced from the config at start-up
 
 # Phrases from the christmas-wled script; {N} is the number of days.
 PHRASES = [
-    "{N} days until Christmas. Behave yourself. Santa is watching.",
-    "Brace yourself. Christmas arrives in {N} days.",
-    "{N} days until Santa squeezes down your chimney, Matron.",
-    "Stockings get filled in {N} days.",
     "{N} days until Christmas. Die Hard at the ready!",
     "{N} sleeps before Santa comes!",
-    "Expect turkey-related flatulence in {N} days.",
-    "Expect spout-related flatulence in {N} days.",
     "Santa is loading the sleigh. ETA {N} days.",
     "Official Christmas countdown: {N} days.",
-    "Approaching Christmas in {N} days. Hold tight.",
     "{N} days until Christmas.",
-    "{N} nights until Christmas.",
-    "{N} sleeps until Father Christmas does his rounds.",
-    "{N} sleeps until the mince pies mysteriously vanish.",
     "{N} sleeps until Christmas.",
-    "{N} sleeps until Christmas mayhem commences.",
-    "{N} sleeps until the Christmas in-law invasion.",
     "Christmas in {N} days.",
-    "{N} days until Santa judges your life choices.",
-    "Only {N} sleeps until Christmas.",
-    "Just {N} sleeps until Father Christmas does his rounds.",
-    "{N} sleeps until mince pie day.",
-    "{N} sleeps until Christmas chaos begins.",
-    "{N} sleeps until the big day.",
-    "{N} nights until Christmas. Brace yourself.",
 ]
 
 NEW_YEAR_PHRASES = [
     "{N} sleeps until New Year.",
-    "{N} days left of the year. Make them count.",
-    "New Year in {N} days. Find your party hat.",
 ]
 
 _SINGULAR = re.compile(r"\b1 (sleep|day|night)s\b")
@@ -186,7 +165,7 @@ def countdown(ctx, speed, target, unit, icon, number_colour, text_colour, accent
 
 
 @effect("countdown_phrase", "Countdown phrase",
-        "One of the cheeky countdown phrases, scrolling past with the number filled in.",
+        "One of the countdown phrases, scrolling past with the number filled in.",
         tags=["christmas", "countdown", "text"],
         params=[SPEED,
                 Param("target", "choice", "auto", "auto, christmas or new_year", choices=["auto", "christmas", "new_year"]),

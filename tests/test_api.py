@@ -41,9 +41,9 @@ async def test_text_needs_text(client):
 
 async def test_effect_and_manual_hold(client, bridge):
     bridge.rotation.start()
-    r = await client.post("/api/effects/testcard", json={"hold": 60})
+    r = await client.post("/api/effects/marquee", json={"hold": 60})
     assert r.status == 200
-    assert cmds(bridge)[-1] == protocol.CMD_PNG.hex()
+    assert cmds(bridge)[-1] == protocol.CMD_GIF.hex()
     assert bridge.rotation.mode == "paused" and bridge.rotation.hold_until is not None
 
 
@@ -53,11 +53,13 @@ async def test_effect_errors(client):
 
 
 async def test_effect_preview(client):
-    r = await client.get("/api/effects/stopwatch/preview.gif?scale=2&seconds=2")
+    r = await client.get("/api/effects/marquee/preview.gif?scale=2")
     data = await r.read()
     assert r.headers["Content-Type"] == "image/gif"
     img = Image.open(io.BytesIO(data))
-    assert img.size == (192, 32) and img.n_frames == 20
+    small = Image.open(io.BytesIO(await (await client.get("/api/effects/marquee/preview.gif")).read()))
+    assert img.size == (192, 32) and small.size == (96, 16)
+    assert img.n_frames == small.n_frames > 1
 
 
 async def test_brightness_power_orientation(client, bridge):
@@ -105,7 +107,7 @@ async def test_pixels_use_fun_mode_and_leave_it_afterwards(client, bridge):
     assert protocol.CMD_FUN_MODE.hex() in sent and sent.count(protocol.CMD_PIXEL.hex()) == 2
     assert bridge.link.sent[sent.index(protocol.CMD_FUN_MODE.hex())] == protocol.set_fun_mode(True)
     assert (await client.post("/api/pixels", json={"pixels": [[96, 0, "red"]]})).status == 400
-    await client.post("/api/effects/testcard")
+    await client.post("/api/effects/marquee")
     assert protocol.set_fun_mode(False) in bridge.link.sent
 
 
@@ -153,7 +155,7 @@ async def test_many_pixels_go_as_one_picture(client, bridge):
 async def test_a_new_drawing_starts_on_black(bridge):
     d = bridge.display
     await d.set_pixels([(0, 0, (255, 0, 0))])
-    await d.show(__import__("ipixel_bridge.content", fromlist=["x"]).effect("testcard", {}, 96, 16))
+    await d.show(__import__("ipixel_bridge.content", fromlist=["x"]).effect("marquee", {}, 96, 16))
     bridge.link.sent.clear()
     await d.set_pixels([(5, 5, (0, 255, 0))])
     assert bridge.link.sent == [protocol.set_fun_mode(True), protocol.set_pixel(5, 5, (0, 255, 0))]
@@ -193,28 +195,28 @@ async def test_rotation_api(client, bridge):
 
 
 async def test_rotation_shows_items(bridge):
-    bridge.rotation.set_items([{"type": "effect", "name": "testcard", "duration": 3}])
+    bridge.rotation.set_items([{"type": "effect", "name": "marquee", "duration": 3}])
     bridge.rotation.start()
     bridge.rotation.start_task()
     for _ in range(50):
         if bridge.display.current is not None:
             break
         await asyncio.sleep(0.05)
-    assert bridge.display.current.label == "Test card"
-    assert bridge.rotation.current["title"] == "testcard"
+    assert bridge.display.current.label == "Marquee"
+    assert bridge.rotation.current["title"] == "marquee"
 
 
 async def test_notification_puts_things_back(client, bridge):
-    await client.post("/api/effects/testcard", json={"hold": 0})
+    await client.post("/api/effects/marquee", json={"hold": 0})
     r = await client.post("/api/notify", json={"text": "Ding dong", "duration": 2})
     assert r.status == 200 and bridge.display.current.kind == "text"
     await asyncio.sleep(2.3)
-    assert bridge.display.current.label == "Test card"
+    assert bridge.display.current.label == "Marquee"
 
 
 async def test_panel_errors_map_to_http_codes(client, bridge):
     bridge.link.reject_next = 50
-    r = await client.post("/api/effects/testcard")
+    r = await client.post("/api/effects/marquee")
     assert r.status == 504
     bridge.link.reject_next = 0
     bridge.link.drop()
@@ -240,8 +242,8 @@ async def test_wled_json(client, bridge):
     assert bridge.state.get("power") is True
     await client.post("/json/state", json={"seg": [{"n": "Hello WLED", "col": [[255, 0, 0]]}]})
     assert bridge.display.current.kind == "text"
-    await client.post("/json/state", json={"seg": {"fx": list(__import__("ipixel_bridge.effects", fromlist=["REGISTRY"]).REGISTRY).index("testcard")}})
-    assert bridge.display.current.label == "Test card"
+    await client.post("/json/state", json={"seg": {"fx": list(__import__("ipixel_bridge.effects", fromlist=["REGISTRY"]).REGISTRY).index("marquee")}})
+    assert bridge.display.current.label == "Marquee"
     r = await client.post("/json/state", json={"seg": {"i": [0, "FF0000", 2, 5, [0, 255, 0]]}})
     assert r.status == 200
     assert cmds(bridge).count(protocol.CMD_PIXEL.hex()) == 4
@@ -265,17 +267,17 @@ async def test_live_frames(client, bridge):
 
 async def test_reconnect_restores_settings(bridge):
     await bridge.display.set_brightness(42)
-    await bridge.display.show(__import__("ipixel_bridge.content", fromlist=["x"]).effect("testcard", {}, 96, 16))
+    await bridge.display.show(__import__("ipixel_bridge.content", fromlist=["x"]).effect("marquee", {}, 96, 16))
     bridge.link.drop()
     bridge.link.sent.clear()
     await bridge.link.connect()
     sent = bridge.link.sent
     assert protocol.set_brightness(42) in sent
-    assert protocol.command_id(sent[-1]) == protocol.CMD_PNG
+    assert protocol.command_id(sent[-1]) == protocol.CMD_GIF
 
 
 async def test_rotation_idles_while_the_panel_is_off(client, bridge):
-    bridge.rotation.set_items([{"type": "effect", "name": "testcard", "duration": 3}])
+    bridge.rotation.set_items([{"type": "effect", "name": "marquee", "duration": 3}])
     await client.post("/api/power", json={"on": False})
     bridge.rotation.start()
     bridge.rotation.start_task()
@@ -286,4 +288,4 @@ async def test_rotation_idles_while_the_panel_is_off(client, bridge):
         if bridge.display.current is not None:
             break
         await asyncio.sleep(0.05)
-    assert bridge.display.current.label == "Test card"
+    assert bridge.display.current.label == "Marquee"

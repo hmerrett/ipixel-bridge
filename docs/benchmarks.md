@@ -74,7 +74,7 @@ panel only acts on the first.
 | 18 KB, 64-frame GIF | 0.63 s to upload (28 KiB/s, mostly per-window latency) |
 | Larger GIFs | about 36 KB/s |
 | Largest tried | 157 KB, 800 frames: accepted and played |
-| Playback speed | as encoded: the `stopwatch` effect (100 frames of 100 ms) loops in 10 s by a phone stopwatch |
+| Playback speed | as encoded: a GIF of 100 frames at 100 ms loops in 10 s by a phone stopwatch |
 | Native text (pypixelcolor's encoder), about 1.1 KB | acknowledged after 173 ms |
 
 ## What this means

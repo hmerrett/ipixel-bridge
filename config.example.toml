@@ -34,12 +34,12 @@ max_gif_kb = 200
 
 [rotation]
 enabled = true
-# Leave items out to use the built-in festive rotation (the countdown, snow, trees, the clock...).
+# Leave items out to use the built-in festive rotation (countdown cards between festive scenes).
 # Changes made in the web page are saved in the state file and take precedence over this list.
 # items = [
 #   { type = "countdown", duration = 15 },
 #   { type = "effect", name = "snowfall", duration = 20, between = ["12-01", "12-26"] },
-#   { type = "effect", name = "fairy_lights", duration = 20, params = { mode = "chase" } },
+#   { type = "effect", name = "fairy_lights", duration = 20, params = { strands = 1 } },
 #   { type = "text", text = "Mince pies in the kitchen", colour = "#ffd040", duration = 12 },
 #   { type = "clock", style = 1, duration = 15, hours = ["07:00", "23:00"] },
 #   { type = "file", path = "family.gif", duration = 20 },

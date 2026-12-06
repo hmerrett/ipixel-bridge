@@ -1,14 +1,11 @@
-"""General-purpose effects in the spirit of WLED's classics."""
+"""Effects in the spirit of WLED's classics: a theatre-sign marquee and fireworks."""
 
 from __future__ import annotations
 
 import math
 
-from PIL import Image
-
-from ..render.canvas import gradient, hsv, mix, scale
-from .base import (SPEED, Param, blank, crossfade_loop, effect, frame_ms, overlay_text, plot,
-                   twinkle)
+from ..render.canvas import hsv, mix, scale
+from .base import SPEED, Param, blank, effect, frame_ms, overlay_text, plot
 
 PALETTES = {
     "christmas": ["#ff1010", "#00c020", "#ffb000", "#ffffff"],
@@ -33,135 +30,6 @@ PALETTE = Param("palette", "choice", "christmas", "Colour palette", choices=list
 CUSTOM = Param("colours", "colours", "", "Custom colours (overrides the palette)")
 TEXT = Param("text", "text", "", "Text to show on top")
 TEXT_COLOUR = Param("text_colour", "colour", "#ffffff", "Text colour")
-
-
-@effect("rainbow", "Rainbow", "A rainbow sweeping across the panel.", tags=["classic"],
-        params=[SPEED, Param("width", "float", 1.0, "How many rainbows fit across", 0.25, 4.0),
-                Param("angle", "float", 0.0, "Tilt", -2.0, 2.0), TEXT, TEXT_COLOUR])
-def rainbow(ctx, speed, width, angle, text, text_colour):
-    loop = 48
-    frames = []
-    for f in range(loop):
-        img = blank(ctx)
-        px = img.load()
-        for y in range(ctx.height):
-            for x in range(ctx.width):
-                px[x, y] = hsv((x + y * angle) / ctx.width * width - f / loop)
-        overlay_text(img, text, text_colour)
-        frames.append(img)
-    return frames, frame_ms(60, speed)
-
-
-@effect("plasma", "Plasma", "Smoothly swirling colour.", tags=["classic"],
-        params=[SPEED, PALETTE, CUSTOM, TEXT, TEXT_COLOUR])
-def plasma(ctx, speed, palette, colours, text, text_colour):
-    loop = 48
-    pal = _palette(palette, colours)
-    frames = []
-    for f in range(loop):
-        a = 2 * math.pi * f / loop
-        img = blank(ctx)
-        px = img.load()
-        for y in range(ctx.height):
-            for x in range(ctx.width):
-                v = (math.sin(x / 7.0 + a) + math.sin((y + x / 2) / 5.0 - a)
-                     + math.sin(math.hypot(x - 48 + 20 * math.cos(a), y - 8 + 6 * math.sin(a)) / 4.0)) / 3
-                px[x, y] = gradient(pal, v * 0.5 + 0.5 + f / loop)
-        overlay_text(img, text, text_colour)
-        frames.append(img)
-    return frames, frame_ms(70, speed)
-
-
-@effect("twinkle", "Twinkle", "Pixels fading in and out at random, like stars or fairy lights.",
-        tags=["classic", "christmas"],
-        params=[SPEED, PALETTE, CUSTOM, Param("density", "int", 60, "How many twinkles", 5, 400),
-                Param("background", "colour", "#000000", "Background"), TEXT, TEXT_COLOUR])
-def twinkle_fx(ctx, speed, palette, colours, density, background, text, text_colour):
-    loop = 48
-    pal = _palette(palette, colours)
-    points = [(ctx.rng.randrange(ctx.width), ctx.rng.randrange(ctx.height), ctx.rng.choice(pal),
-               ctx.rng.choice((1, 2, 3)), ctx.rng.random()) for _ in range(density)]
-    frames = []
-    for f in range(loop):
-        t = f / loop
-        img = blank(ctx, background)
-        px = img.load()
-        for x, y, c, period, phase in points:
-            level = twinkle(t, period, phase) ** 3
-            if level > 0.02:
-                px[x, y] = mix(background, c, level)
-        overlay_text(img, text, text_colour)
-        frames.append(img)
-    return frames, frame_ms(80, speed)
-
-
-@effect("matrix", "Digital rain", "Green code raining down the panel.", tags=["classic"],
-        params=[SPEED, Param("colour", "colour", "#00ff40", "Rain colour"),
-                Param("density", "int", 30, "Number of drops", 4, 120)])
-def matrix(ctx, speed, colour, density):
-    loop = 48
-    h = ctx.height
-    drops = [(ctx.rng.randrange(ctx.width), ctx.rng.random(), ctx.rng.choice((1, 2, 3)),
-              ctx.rng.randint(4, 10)) for _ in range(density)]
-    frames = []
-    for f in range(loop):
-        t = f / loop
-        img = blank(ctx)
-        px = img.load()
-        span = h + 12
-        for x, phase, rate, tail in drops:
-            head = ((phase + t * rate) % 1.0) * span - 6
-            for k in range(tail):
-                y = int(head) - k
-                if 0 <= y < h:
-                    c = (200, 255, 200) if k == 0 else scale(colour, (1 - k / tail) ** 1.5)
-                    plot(px, ctx, x, y, c, add=True)
-        frames.append(img)
-    return frames, frame_ms(60, speed)
-
-
-@effect("scanner", "Scanner", "A glowing bar sweeping back and forth.", tags=["classic"],
-        params=[SPEED, Param("colour", "colour", "#ff0000", "Bar colour"),
-                Param("size", "int", 6, "Bar width", 2, 30), TEXT, TEXT_COLOUR])
-def scanner(ctx, speed, colour, size, text, text_colour):
-    loop = 60
-    frames = []
-    for f in range(loop):
-        p = 0.5 - 0.5 * math.cos(2 * math.pi * f / loop)
-        centre = p * (ctx.width - 1)
-        img = blank(ctx)
-        px = img.load()
-        for x in range(ctx.width):
-            d = abs(x - centre)
-            level = max(0.0, 1 - d / size) ** 2
-            if level > 0:
-                for y in range(ctx.height):
-                    px[x, y] = scale(colour, level)
-        overlay_text(img, text, text_colour)
-        frames.append(img)
-    return frames, frame_ms(40, speed)
-
-
-@effect("colour_wipe", "Colour wipe", "Colours wiping across one after another.", tags=["classic"],
-        params=[SPEED, PALETTE, CUSTOM, TEXT, TEXT_COLOUR])
-def colour_wipe(ctx, speed, palette, colours, text, text_colour):
-    pal = _palette(palette, colours)
-    per = ctx.width // 2
-    loop = per * len(pal)
-    frames = []
-    for f in range(loop):
-        stage, p = divmod(f, per)
-        edge = (p + 1) / per * ctx.width
-        new, old = pal[stage % len(pal)], pal[(stage - 1) % len(pal)]
-        img = blank(ctx)
-        px = img.load()
-        for x in range(ctx.width):
-            c = new if x < edge else old
-            for y in range(ctx.height):
-                px[x, y] = c
-        overlay_text(img, text, text_colour)
-        frames.append(img)
-    return frames, frame_ms(30, speed)
 
 
 def _border(w: int, h: int) -> list[tuple[int, int]]:
@@ -190,28 +58,6 @@ def marquee(ctx, speed, palette, colours, text, text_colour):
         overlay_text(img, text, text_colour)
         frames.append(img)
     return frames, frame_ms(70, speed)
-
-
-@effect("confetti", "Confetti", "Bursts of colourful confetti.", tags=["classic", "party"],
-        params=[SPEED, PALETTE, CUSTOM, Param("density", "int", 8, "New pieces per frame", 1, 40), TEXT, TEXT_COLOUR])
-def confetti(ctx, speed, palette, colours, density, text, text_colour):
-    pal = _palette(palette, colours)
-    pieces = []
-    raw = []
-    for _ in range(80):
-        for _ in range(density):
-            pieces.append([ctx.rng.randrange(ctx.width), ctx.rng.randrange(ctx.height), ctx.rng.choice(pal), 1.0])
-        img = blank(ctx)
-        px = img.load()
-        for p in pieces:
-            plot(px, ctx, p[0], p[1], scale(p[2], p[3]), add=True)
-            p[3] -= 0.12
-        pieces = [p for p in pieces if p[3] > 0]
-        raw.append(img)
-    frames = crossfade_loop(raw[10:], 8)
-    for img in frames:
-        overlay_text(img, text, text_colour)
-    return frames, frame_ms(60, speed)
 
 
 @effect("fireworks", "Fireworks", "Rockets bursting into colour. Good for New Year's Eve.",
@@ -260,59 +106,3 @@ def fireworks(ctx, speed, palette, colours, rockets, text, text_colour):
         overlay_text(img, text, text_colour)
         frames.append(img)
     return frames, frame_ms(55, speed)
-
-
-@effect("aurora", "Aurora", "Northern lights rippling across the sky.", tags=["classic", "winter"],
-        params=[SPEED, Param("colours", "colours", "#00ff70,#00c0a0,#8040ff", "Aurora colours"), TEXT, TEXT_COLOUR])
-def aurora(ctx, speed, colours, text, text_colour):
-    loop = 80
-    frames = []
-    for f in range(loop):
-        a = 2 * math.pi * f / loop
-        img = blank(ctx, (0, 0, 8))
-        px = img.load()
-        for x in range(ctx.width):
-            centre = 6 + 3 * math.sin(x / 13 + a) + 1.5 * math.sin(x / 5 - 2 * a)
-            spread = 3 + 1.5 * math.sin(x / 9 + a)
-            c = gradient(colours, x / ctx.width + f / loop)
-            for y in range(ctx.height):
-                level = max(0.0, 1 - abs(y - centre) / spread) * (0.6 + 0.4 * math.sin(x / 3 + 3 * a))
-                if level > 0:
-                    px[x, y] = scale(c, level)
-        overlay_text(img, text, text_colour)
-        frames.append(img)
-    return frames, frame_ms(70, speed)
-
-
-@effect("breathe", "Breathe", "The whole panel slowly fading in and out.", tags=["classic"],
-        params=[SPEED, Param("colour", "colour", "#ff2000", "Colour"), TEXT, TEXT_COLOUR])
-def breathe(ctx, speed, colour, text, text_colour):
-    loop = 40
-    frames = []
-    for f in range(loop):
-        level = 0.08 + 0.92 * (0.5 - 0.5 * math.cos(2 * math.pi * f / loop)) ** 2
-        img = blank(ctx, scale(colour, level))
-        overlay_text(img, text, text_colour)
-        frames.append(img)
-    return frames, frame_ms(70, speed)
-
-
-@effect("meteor", "Meteor shower", "Meteors with glowing tails streaking across.", tags=["classic"],
-        params=[SPEED, Param("colour", "colour", "#ffffff", "Meteor colour"),
-                Param("count", "int", 5, "Meteors per loop", 1, 20)])
-def meteor(ctx, speed, colour, count):
-    loop = 64
-    rocks = [(ctx.rng.random(), ctx.rng.randrange(ctx.height), ctx.rng.choice((1, 2)), ctx.rng.randint(8, 18))
-             for _ in range(count)]
-    frames = []
-    for f in range(loop):
-        t = f / loop
-        img = blank(ctx)
-        px = img.load()
-        span = ctx.width + 24
-        for phase, y, rate, tail in rocks:
-            head = ((phase + t * rate) % 1.0) * span - 4
-            for k in range(tail):
-                plot(px, ctx, head - k, y + k * 0.08, scale(colour, (1 - k / tail) ** 2), add=True)
-        frames.append(img)
-    return frames, frame_ms(45, speed)
